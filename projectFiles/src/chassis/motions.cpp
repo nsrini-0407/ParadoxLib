@@ -321,7 +321,7 @@ void Chassis::driveToPose(double x, double y, double theta, double timeoutMs, Dr
             angularOut = clamp(angularOut, -maxSpeed, maxSpeed);
 
             // Cornering limit: the tighter the arc to the carrot, the slower we
-            // may go before the drive slides sideways. Empirical, LemLib-style.
+            // may go before the drive slides sideways.
             if (!close) {
                 const double curvature = curvatureTo(pose, cx, cy);
                 if (std::fabs(curvature) > 1e-6) {
