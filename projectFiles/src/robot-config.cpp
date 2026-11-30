@@ -11,7 +11,7 @@ pros::MotorGroup rightMotors({-8,-9});
 pros::MotorGroup chassisMotors({-8, -9, 1, 2});
 pros::MotorGroup liftMotors({12,-13});
 pros::MotorGroup roller({3, -20});
-pros::Motor claw(-17);
+pros::Motor claw(17);
 //2223
 //2707
 
@@ -57,24 +57,27 @@ const double DOWN = 0;
 
 //Odom configuration settings
 ControllerSettings lateralSettings {
-    .kP = 31,  .kI = 0,  .kD = 7.75,
+    .kP = 29,  .kI = 0,  .kD = 7.9,
     .windupRange       = 3.0,
-    .smallError        = 0.5,   .smallErrorTimeout = 125,
-    .largeError        = 2,   .largeErrorTimeout = 450,
-    .slew              = 400,   // percent per second. 0 disables the ramp
+    .smallError        = 1.5,   .smallErrorTimeout = 125,
+    .largeError        = 3,   .largeErrorTimeout = 450,
+    .slew              = 300,   // percent per second. 0 disables the ramp
     .dFilter           = 0.6,
 };
 ControllerSettings angularSettings {
-    .kP = 0,  .kI = 0.0,  .kD = 0,
+    .kP = 6.25,  .kI = 0,  .kD = 2.5,
     .windupRange       = 10.0,
-    .smallError        = 1.25,   .smallErrorTimeout = 125,
-    .largeError        = 3.5,   .largeErrorTimeout = 450,
-    .slew              = 150,
-    .dFilter           = 0.6 ,
+    .smallError        = 1.5,   .smallErrorTimeout = 125,
+    .largeError        = 3,   .largeErrorTimeout = 450,
+    .slew              = 300,
+    .dFilter           = 0 ,
 };
 
 Chassis chassis(
-    DrivetrainConfig{ .leftMotors = &leftMotors, .rightMotors = &rightMotors,
+    // Chassis front/back is flipped, so the motor group named "left" is physically
+    // on the robot's RIGHT (and vice versa). The library assumes left = robot's left
+    // (CW-positive turns), so hand it the groups swapped.
+    DrivetrainConfig{ .leftMotors = &rightMotors, .rightMotors = &leftMotors,
                       .trackWidth = 11.5, .wheelDiameter = 3.25, .gearRatio = 1.0 },
     lateralSettings,
     angularSettings,
