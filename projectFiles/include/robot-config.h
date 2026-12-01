@@ -6,6 +6,9 @@ extern pros::MotorGroup rightMotors;
 extern pros::MotorGroup chassisMotors;
 extern pros::MotorGroup liftMotors;
 extern pros::MotorGroup roller;
+extern pros::Motor rightRoller;
+extern pros::Motor leftRoller;
+
 extern pros::Motor claw;
 
 extern pros::Controller master;
@@ -20,6 +23,10 @@ extern pros::Rotation rightRotation;
 extern pros::Rotation backRotation;
 extern pros::Rotation liftRotation;
 extern pros::Optical optical;
+extern pros::Distance clampDistance;
+extern pros::Distance backRightDist;
+extern pros::Distance frontRightDist;
+extern pros::Distance backSideDist;
 
 extern TrackingWheel leftWheel;
 extern TrackingWheel rightWheel;

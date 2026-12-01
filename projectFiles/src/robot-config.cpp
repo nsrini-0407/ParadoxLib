@@ -11,6 +11,9 @@ pros::MotorGroup rightMotors({-8,-9});
 pros::MotorGroup chassisMotors({-8, -9, 1, 2});
 pros::MotorGroup liftMotors({12,-13});
 pros::MotorGroup roller({3, -20});
+pros::Motor rightRoller(3);
+pros::Motor leftRoller(-20);
+
 pros::Motor claw(17);
 //2223
 //2707
