@@ -73,7 +73,7 @@ ControllerSettings angularSettings {
     .smallError        = 1.5,   .smallErrorTimeout = 125,
     .largeError        = 3,   .largeErrorTimeout = 450,
     .slew              = 300,
-    .dFilter           = 0 ,
+    .dFilter           = 0.25,
 };
 
 Chassis chassis(

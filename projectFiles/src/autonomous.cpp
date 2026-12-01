@@ -17,9 +17,6 @@ void leftAuton(Chassis& chassis) {
 	pros::delay(50);
 	liftMotors.brake();
 	chassis.driveToPoint(0, -12.5, 800, {.reverse = true, .background = true});
-	// liftMotors.move_voltage(12000);
-	// pros::delay(300);
-	// liftMotors.brake();
 	chassis.waitForMotion();
 	chassis.turnToAngle(-90, 800);
 	chassis.driveToPoint(-13.75, -16.5, 800);
@@ -33,17 +30,16 @@ void leftAuton(Chassis& chassis) {
 	pros::delay(80);
 	liftMotors.brake();
 	claw.move_voltage(12000);
-	chassis.turnToAngle(-32.5, 1000, {.turnTune = {.kP = 6.675}});
-	chassis.driveToPoint(-13.5, -4.5, 1000);
-	chassis.swingToAngle(1, Pivot::RIGHT, 1150);
-	pros::delay(150);
+	chassis.turnToAngle(-32.5, 800, {.turnTune = {.kP = 6.675}});
+	chassis.driveToPoint(-13.5, -4.5, 1000, { .speedFloor = 25, .handoffRange = 0.5,.driveTune = {.kD = 9}});
+	chassis.swingToAngle(1, Pivot::RIGHT, 900);
 	chassis.turnToAngle(-45, 800, {.turnTune = {.kP = 10}});
 	chassis.driveToPoint(-3, -14, 800, {.reverse = true, .background = true});
 	liftMotors.move_voltage(12000);
 	pros::delay(650);
 	liftMotors.brake();
 	chassis.waitForMotion();
-	chassis.turnToAngle(-90, 800, {.turnTune = {.kP = 9.25}});
+	chassis.turnToAngle(-90, 700, {.turnTune = {.kP = 8.75}});
 	chassis.driveToPoint(-13.75, -16.5, 800);
 	liftMotors.move_voltage(-7000);
 	pros::delay(475);
@@ -51,31 +47,42 @@ void leftAuton(Chassis& chassis) {
 	pros::delay(200);
 	claw.brake();
 	liftMotors.brake();
-	chassis.driveToPoint(-8.5, -16.5, 1000, {.reverse = true, .driveTune = {.kP = 70}});
-	//2575
-	liftMotors.move_voltage(-12000);
-	pros::delay(80);
-	liftMotors.brake();
-	claw.move_voltage(12000);
-	chassis.turnToAngle(-27.5, 1000, {.turnTune = {.kP = 7}});
-	chassisMotors.move(40);
-	pros::delay(1200);
-	chassisMotors.brake();
-	pros::delay(150);
-	chassis.turnToAngle(-45, 800, {.turnTune = {.kP = 10}});
-	chassis.driveToPoint(-3, -16, 800, {.reverse = true, .background = true});
-	liftMotors.move_voltage(12000);
-	pros::delay(650);
-	liftMotors.brake();
+	chassis.driveToPoint(-5, -16.5, 800, { .reverse = true,.driveTune = {.kP = 60}, .background = true,});
+	pros::delay(175);
+	liftMotors.move_voltage(-5000);
+	pros::delay(175);
 	chassis.waitForMotion();
-	chassis.turnToAngle(-90, 800);
-	chassis.driveToPoint(-13.75, -16.5, 800);
-	liftMotors.move_voltage(-7000);
-	pros::delay(475);
-	claw.move_voltage(-12000);
-	pros::delay(200);
-	claw.brake();
 	liftMotors.brake();
+	claw.move_voltage(-12000);
+	chassis.turnToAngle(-140, 800);
+	chassis.driveToPoint(-16.5, -38.5, 1500);
+	claw.move_voltage(12000);
+	// chassis.turnToAngle(-145, 800);
+	// chassis.driveToPoint(-15, -35, 1750, {.speedCap = 82.5});
+	// double start = pros::millis();
+	// if (clampDistance.get() > 70) {
+	// 	while (clampDistance.get() > 70 && pros::millis() - start < 500) {
+	// 		chassisMotors.move(60);
+	// 		pros::delay(10);
+	// 	}
+	// 	chassisMotors.brake();
+	// }
+	// pros::delay(150);
+	// liftMotors.move_voltage(12000);
+	// pros::delay(200);
+	// liftMotors.brake();
+	// chassis.turnToAngle(65, 1000);
+	// chassis.setBrakeMode(pros::MotorBrake::coast);
+	// chassis.driveToPoint(28, -16.5 , 1500, {.background = true});
+	// liftMotors.move_voltage(12000);
+	// pros::delay(700);
+	// liftMotors.brake();
+	// chassis.waitForMotion();
+	// liftMotors.move_voltage(-12000);
+	// pros::delay(300);
+	// claw.move_voltage(-12000);
+	// pros::delay(200);
+	// liftMotors.brake();
 }
 
 // Same route mirrored (x negated) so it runs from the other starting tile.
