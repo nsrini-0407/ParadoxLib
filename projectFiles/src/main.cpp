@@ -23,13 +23,13 @@ void initialize() {
 	gui::setLogoImage(&logo);
 	gui::setOdomDebugProvider(get_odom_debug_data);
 	gui::setAutonRoutines({
-        {"Left WP",   [](){ leftAuton(chassis); }},
-        {"Right WP",  [](){ rightAuton(chassis); }},
+        {"closeSafe",   [](){ closeSafe(chassis); }},
+        {"closeDoubleWall",  [](){ closeDoubleWall(chassis); }},
         {"Skills",    [](){ skillsAuton(chassis); }},
         {"Do Nothing",[](){}},
     });
 	gui::init();
-	//gui::forceSelectAuton("Left WP");   // DEBUG: skip the touchscreen picker
+	
 
 	if (!chassis.calibrate()) {
 			printf("[robot] IMU FAILED to calibrate - check port 11 / reseat the sensor\n");
@@ -51,7 +51,7 @@ void competition_initialize() {}
 	
 
 void autonomous() {
-	gui::forceSelectAuton("Left WP");
+	gui::forceSelectAuton("closeDoubleWall");
 	gui::runSelectedAuton();
 }
 
