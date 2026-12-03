@@ -7,4 +7,6 @@
 
 void closeSafe(Chassis& chassis);
 void closeDoubleWall(Chassis& chassis);
+void doubleLinePin(Chassis& chassis);
 void skillsAuton(Chassis& chassis);
+

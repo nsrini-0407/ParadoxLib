@@ -25,6 +25,7 @@ void initialize() {
 	gui::setAutonRoutines({
         {"closeSafe",   [](){ closeSafe(chassis); }},
         {"closeDoubleWall",  [](){ closeDoubleWall(chassis); }},
+		{"doubleLinePin", [](){ doubleLinePin(chassis); }},
         {"Skills",    [](){ skillsAuton(chassis); }},
         {"Do Nothing",[](){}},
     });
@@ -43,6 +44,7 @@ void initialize() {
 		optical.set_led_pwm(100);
 		color = "Red";
 		chassis.setBrakeMode(pros::MotorBrake::hold);
+		claw.set_brake_mode(pros::MotorBrake::hold);
 		chassis.setPose(0,0,0);
 	}
 
@@ -51,7 +53,7 @@ void competition_initialize() {}
 	
 
 void autonomous() {
-	gui::forceSelectAuton("closeDoubleWall");
+	gui::forceSelectAuton("doubleLinePin");
 	gui::runSelectedAuton();
 }
 

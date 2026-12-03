@@ -4,9 +4,6 @@
 #include "pros/rtos.hpp"
 #include <cstdio>
 
-// WP route: flip roller, score preload + 1 field piece on our alliance goal,
-// score 1 more piece on the neutral goal (already holding 1) -> 4 pins across
-// 2 goals, 40 pts, qualifies for the Autonomous Win Point on our side alone.
 void closeSafe(Chassis& chassis) {
 	chassis.setPose(0, 0, 0);
 	rightRoller.move(127);
@@ -24,23 +21,23 @@ void closeSafe(Chassis& chassis) {
 	liftMotors.brake();
 	claw.move_voltage(-12000);
 	pros::delay(50);
-	chassis.driveToPoint(-5.25, -16.5, 1000, {.reverse = true, .driveTune = {.kP = 29}, .background = true});
+	chassis.driveToPoint(-5.25, -16.5, 675, {.reverse = true, .driveTune = {.kP = 29}, .background = true});
 	liftMotors.move_voltage(-12000);
 	pros::delay(80);
 	liftMotors.brake();
 	chassis.waitForMotion();
 	claw.move_voltage(12000);
 	chassis.turnToAngle(-32.5, 650, {.turnTune = {.kP = 6.675}});
-	chassis.driveToPoint(-13.75, -4.25, 1000, {.speedFloor = 25, .handoffRange = 0.5,.driveTune = {.kD = 9}});
+	chassis.driveToPoint(-13.75, -4.25, 750, {.speedFloor = 25, .handoffRange = 0.5,.driveTune = {.kD = 9}});
 	chassis.swingToAngle(1, Pivot::RIGHT, 775);
 	chassis.turnToAngle(-45, 500, {.turnTune = {.kP = 10}});
-	chassis.driveToPoint(-3, -14, 700, {.reverse = true, .background = true});
+	chassis.driveToPoint(-3.5, -13, 700, {.reverse = true, .background = true});
 	liftMotors.move_voltage(12000);
 	pros::delay(600);
 	liftMotors.brake();
 	chassis.waitForMotion();
 	chassis.turnToAngle(-90, 600, {.turnTune = {.kP = 8.35}});
-	chassis.driveToPoint(-13.75, -16.5, 800);
+	chassis.driveToPoint(-13.75, -14.5, 800);
 	liftMotors.move_voltage(-10500);
 	pros::delay(275);
 	claw.move_voltage(-12000);
@@ -93,51 +90,126 @@ void closeDoubleWall(Chassis &chassis) {
 	liftMotors.brake();
 	claw.move_voltage(-12000);
 	pros::delay(50);
-	chassis.driveToPoint(-5.25, -16.5, 1000, {.reverse = true, .driveTune = {.kP = 29}, .background = true});
+	chassis.driveToPoint(-5.25, -16.5, 675, {.reverse = true, .driveTune = {.kP = 29}, .background = true});
 	liftMotors.move_voltage(-12000);
 	pros::delay(80);
 	liftMotors.brake();
 	chassis.waitForMotion();
 	claw.move_voltage(12000);
 	chassis.turnToAngle(-32.5, 650, {.turnTune = {.kP = 6.675}});
-	chassis.driveToPoint(-13.75, -4.25, 1000, {.speedFloor = 25, .handoffRange = 0.5,.driveTune = {.kD = 9}});
+	chassis.driveToPoint(-13.75, -4.25, 750, {.speedFloor = 25, .handoffRange = 0.5,.driveTune = {.kD = 9}});
 	chassis.swingToAngle(1, Pivot::RIGHT, 775);
 	chassis.turnToAngle(-45, 500, {.turnTune = {.kP = 10}});
-	chassis.driveToPoint(-3, -14, 700, {.reverse = true, .background = true});
+	chassis.driveToPoint(-3.5, -13, 700, {.reverse = true, .background = true});
 	liftMotors.move_voltage(12000);
 	pros::delay(600);
 	liftMotors.brake();
 	chassis.waitForMotion();
 	chassis.turnToAngle(-90, 600, {.turnTune = {.kP = 8.35}});
-	chassis.driveToPoint(-13.75, -16.5, 800);
+	chassis.driveToPoint(-13.75, -14.5, 800);
 	liftMotors.move_voltage(-10500);
 	pros::delay(275);
 	claw.move_voltage(-12000);
 	pros::delay(200);
 	claw.brake();
 	liftMotors.brake();
-	chassis.driveToPoint(10, -16.5, 1000, {.reverse = true,.driveTune = {.kP = 27}, .background = true});
+	chassis.driveToPoint(10, -14.5, 1000, {.reverse = true,.driveTune = {.kP = 25}, .background = true});
+	pros::delay(175);
+	liftMotors.move_voltage(-5000);
+	pros::delay(175);
+	liftMotors.brake();
+	chassis.waitForMotion();
+	claw.move_voltage(12000);
+	chassis.turnToAngle(36, 900, {.turnTune = {.kP = 6.675}});
+	chassis.driveToPoint(24.5, -4, 800, {.speedFloor = 25, .handoffRange = 0.15 ,.driveTune = {.kD = 9}});
+	chassis.swingToAngle(0, Pivot::LEFT, 775);
+	chassis.turnToAngle(45, 500, {.turnTune = {.kP = 10}});
+	chassis.driveToPoint(19.25, -6, 1500, {.reverse = true, .speedFloor = 50,  .handoffRange = 1, .background = true});
+	liftMotors.move_voltage(12000);
+	pros::delay(700);
+	liftMotors.brake();
+	chassis.waitForMotion();
+	chassis.turnToAngle(100, 600, {.speedFloor = 15, .handoffRange = 0.5});
+	chassis.driveToPoint(26, -11, 800, {.driveTune = {.kP = 60}, .background = true});
+	pros::delay(300);
+	liftMotors.move_voltage(-12000);
+	pros::delay(300);
+	claw.move_voltage(-12000);
+	pros::delay(200);
+	liftMotors.brake();
+	claw.brake();
+	chassis.waitForMotion();
+}
+
+void doubleLinePin (Chassis &chassis) {
+	chassis.setPose(0, 0, 0);
+	rightRoller.move(127);
+	liftMotors.move_voltage(12000);
+	pros::delay(350);
+	roller.brake();
+	pros::delay(50);
+	liftMotors.brake();
+	chassis.driveToPoint(0, -12.5, 800, {.reverse = true, .background = true});
+	chassis.waitForMotion();
+	chassis.turnToAngle(-90, 800);
+	chassis.driveToPoint(-14.25, -16.5, 800);
+	liftMotors.move_voltage(-9000);
+	pros::delay(450);
+	liftMotors.brake();
+	claw.move_voltage(-12000);
+	pros::delay(50);
+	chassis.driveToPoint(-5.25, -16.5, 675, {.reverse = true, .driveTune = {.kP = 29}, .background = true});
+	liftMotors.move_voltage(-12000);
+	pros::delay(80);
+	liftMotors.brake();
+	chassis.waitForMotion();
+	claw.move_voltage(12000);
+	chassis.turnToAngle(-32.5, 650, {.turnTune = {.kP = 6.675}});
+	chassis.driveToPoint(-13.75, -4.25, 750, {.speedFloor = 25, .handoffRange = 0.5,.driveTune = {.kD = 9}});
+	chassis.swingToAngle(1, Pivot::RIGHT, 775);
+	chassis.turnToAngle(-45, 500, {.turnTune = {.kP = 10}});
+	chassis.driveToPoint(-3.5, -13, 700, {.reverse = true, .background = true});
+	liftMotors.move_voltage(12000);
+	pros::delay(700);
+	liftMotors.brake();
+	chassis.waitForMotion();
+	chassis.turnToAngle(-90, 600, {.turnTune = {.kP = 8.35}});
+	chassis.driveToPoint(-13.75, -15.5, 800);
+	liftMotors.move_voltage(-9000);
+	pros::delay(275);
+	claw.move_voltage(-12000);
+	pros::delay(125);
+	claw.brake();
+	liftMotors.brake();
+	chassis.driveToPoint(-5, -16.5, 600, {.reverse = true, .driveTune = {.kP = 60, .slew = 700}, .background = true,});
 	pros::delay(175);
 	liftMotors.move_voltage(-5000);
 	pros::delay(75);
 	liftMotors.brake();
 	chassis.waitForMotion();
+	claw.move_voltage(-12000);
+	chassis.turnToAngle(-145, 600);
+	chassis.driveToPoint(-17.5, -39, 1200, {.speedCap = 50});
 	claw.move_voltage(12000);
-	chassis.turnToAngle(36, 900, {.turnTune = {.kP = 6.675}});
-	chassis.driveToPoint(26, -4.25, 1000, {.speedFloor = 25, .handoffRange = 0.5,.driveTune = {.kD = 9}});
-	chassis.swingToAngle(0, Pivot::LEFT, 775);
-	chassis.turnToAngle(45, 500, {.turnTune = {.kP = 10}});
-	chassis.driveToPoint(10, -11.5, 1500, {.reverse = true, .background = true});
+	pros::delay(350);
+	claw.brake();
+	chassis.turnToAngle(-25, 800, {.background = true});
 	liftMotors.move_voltage(12000);
-	pros::delay(600);
+	pros::delay(300);
 	liftMotors.brake();
 	chassis.waitForMotion();
+	chassis.driveToPoint(-16.5, -19, 750, {.background = true}); 
+	liftMotors.move_voltage(12000);
+	pros::delay(800);
+	liftMotors.brake();
+	chassis.waitForMotion();
+	liftMotors.move_voltage(-9000);
+	pros::delay(250);
+	claw.move_voltage(-12000);
+	pros::delay(200);
+	liftMotors.brake();
+	claw.brake();
 }
-
-// Same route mirrored (x negated) so it runs from the other starting tile.
-void rightAuton(Chassis& chassis) {
-}
-
 // Skills: flip roller, preload -> neutral stake, 7x matchload <-> neutral
 // stake, then 3 field pieces -> alliance stake, park midfield. ~118 pts max.
 void skillsAuton(Chassis& chassis) {
