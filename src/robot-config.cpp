@@ -3,33 +3,43 @@
 #include "pros/rtos.hpp"
 #include "pros/imu.hpp"
 
+#include <cmath>
+#include <algorithm>
+
 
 //Motors and sensors
 pros::Controller master(pros::E_CONTROLLER_MASTER);
-pros::MotorGroup leftMotors({-19,-20});
-pros::MotorGroup rightMotors({17,18});
-pros::MotorGroup chassisMotors({17, 18, -19, -20});
-pros::MotorGroup liftMotors({-1,2});
-pros::Motor roller(3);
-pros::Motor claw(-4);
-pros::Motor intake(7);
-pros::Motor flipper(5);
+pros::MotorGroup leftMotors({1,2});
+pros::MotorGroup rightMotors({-8,-9});
+pros::MotorGroup chassisMotors({-8, -9, 1, 2});
+pros::MotorGroup liftMotors({12,-13});
+pros::MotorGroup roller({3, -20});
+pros::Motor rightRoller(3);
+pros::Motor leftRoller(-20);
+
+pros::Motor claw(17);
 //2223
 //2707
 
+pros::Motor leftFrontMotor(1);
+pros::Motor leftBackMotor(2);
+pros::Motor rightFrontMotor(-8);
+pros::Motor rightBackMotor(-9);
 
-pros::Motor leftFrontMotor(-19), leftBackMotor(-20);
-pros::Motor rightFrontMotor(17), rightBackMotor(18);
+pros::Distance sideFrontDist(12);
+pros::Distance sideRearDist(13);
+pros::Distance backDist(14);
+
+TrackingWheel leftWheel (&leftRotation,  2, -1.625,  1.0, true);
+TrackingWheel rightWheel(&rightRotation, 2, +1.625,  1.0, true);
+TrackingWheel backWheel (&backRotation,  2, +2.0, 1.0, true);
 
 pros::Rotation leftRotation(15);
-pros::Rotation rightRotation(16);
-pros::Rotation backRotation(14);
-pros::Rotation liftRotation(6);
-pros::Optical optical(13);
-
-TrackingWheel leftWheel (&leftRotation,  2, -1.5,  1.0, false);
-TrackingWheel rightWheel(&rightRotation, 2, +1.5,  1.0, false);
-TrackingWheel backWheel (&backRotation,  2, -1.25, 1.0, false);
+pros::Rotation rightRotation(14);
+pros::Rotation backRotation(19);
+pros::Rotation liftRotation(16);
+pros::Optical optical(7);
+pros::Distance clampDistance(11);
 
 IMU imu(21);
 
@@ -50,26 +60,37 @@ double liftVelocity = 0;
 const double DOWN = 0;
 
 
+constexpr double SIDE_SENSOR_DIR = -90.0;   // -90 left, +90 right
+constexpr double BACK_SENSOR_DIR = 180.0;
+constexpr double MAX_CORRECTION  = 6.0;
+constexpr double MAX_SKEW_DEG    = 15.0;
+constexpr double SIDE_AGREE_IN   = 1.5;
+constexpr int    SAMPLES         = 5;
+
+
 //Odom configuration settings
 ControllerSettings lateralSettings {
-    .kP = 8.85,  .kI = 0,  .kD = 1.35,
+    .kP = 29,  .kI = 0,  .kD = 7.9,
     .windupRange       = 3.0,
-    .smallError        = 1,   .smallErrorTimeout = 75,
-    .largeError        = 2.15,   .largeErrorTimeout = 150,
+    .smallError        = 1.5,   .smallErrorTimeout = 125,
+    .largeError        = 3,   .largeErrorTimeout = 450,
     .slew              = 300,   // percent per second. 0 disables the ramp
-    .dFilter           = 0.715,
+    .dFilter           = 0.6,
 };
 ControllerSettings angularSettings {
-    .kP = 2.675,  .kI = 0.0,  .kD = 0.215,
+    .kP = 6.25,  .kI = 0,  .kD = 2.5,
     .windupRange       = 10.0,
-    .smallError        = 1,   .smallErrorTimeout = 50,
-    .largeError        = 1.25,   .largeErrorTimeout = 75,
-    .slew              = 0,
-    .dFilter           = 0.75,
+    .smallError        = 1.5,   .smallErrorTimeout = 125,
+    .largeError        = 3,   .largeErrorTimeout = 450,
+    .slew              = 300,
+    .dFilter           = 0.25,
 };
 
 Chassis chassis(
-    DrivetrainConfig{ .leftMotors = &leftMotors, .rightMotors = &rightMotors,
+    // Chassis front/back is flipped, so the motor group named "left" is physically
+    // on the robot's RIGHT (and vice versa). The library assumes left = robot's left
+    // (CW-positive turns), so hand it the groups swapped.
+    DrivetrainConfig{ .leftMotors = &rightMotors, .rightMotors = &leftMotors,
                       .trackWidth = 11.5, .wheelDiameter = 3.25, .gearRatio = 1.0 },
     lateralSettings,
     angularSettings,
@@ -122,7 +143,7 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
                 liftMotors.brake();
                 correction = false;
             } else if (master.get_digital(pros::E_CONTROLLER_DIGITAL_L1) && !correction) {
-                //normal intake
+                //normal lift
                 if (liftRotation.get_position() > 11750) {
                     liftMotors.brake();
                 } else {
@@ -151,13 +172,13 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
             if (master.get_digital(DIGITAL_B)) {
                 if (team == "Red") {
                     if (std::abs(optical.get_hue() - redHue) > 20) {
-                        roller.move_voltage(-12000);
+                        roller.move_voltage(10500);
                     } else {
                         roller.brake();
                     }             
                 } else if (team == "Blue") {
                     if (std::abs(optical.get_hue() - blueHue) > 20) {
-                        roller.move_voltage(-12000);
+                        roller.move_voltage(10500);
                     } else {
                         roller.brake();
                     } 
@@ -174,13 +195,13 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
 		roller.move(-127);
 		pros::delay(500);
 		roller.brake();
-		chassis.moveToPoint(0 ,-14.5, 1200, {.forwards = false, .minSpeed = 7.5 , .earlyExitRange = 1});
-		chassis.turnToHeading(90, 1200, {.minSpeed = 15, .earlyExitRange = 0.5});
-		chassis.moveToPoint(-13.5, -14.5, 750, {.forwards = false, .async = true});
+		chassis.driveToPoint(0 ,-14.5, 1200, {.reverse = true, .speedFloor = 7.5 , .handoffRange = 1});
+		chassis.turnToAngle(90, 1200, {.speedFloor = 15, .handoffRange = 0.5});
+		chassis.driveToPoint(-13.5, -14.5, 750, {.reverse = true, .background = true});
 		liftMotors.move_voltage(12000);
 		pros::delay(175);
 		liftMotors.brake();
-		chassis.waitUntilDone();
+		chassis.waitForMotion();
 		liftMotors.move_voltage(-8000);
 		pros::delay(200);
 		liftMotors.brake();
@@ -188,22 +209,67 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
 		pros::delay(200);
     }
 
+        
+    // Distance Sensor Resets
+    static double degToRad(double d) { return d * M_PI / 180.0; }
 
-    void flipperControl() {
-        while (true) {
-            if (master.get_digital_new_press(DIGITAL_DOWN)) {
-                if (liftRotation.get_position() > 10000) {
-                    flipper.brake();
-                } else {
-                    flipper.move_voltage(-12000);
-                    pros::delay(550);
-                    flipper.brake();
-                    pros::delay(300);
-                    flipper.move_voltage(12000);
-                    pros::delay(550);
-                    flipper.brake();
-                }
+    static void readWalls(double& sideF, double& sideR, double& back) {
+        pros::Distance* s[3] = {&sideFrontDist, &sideRearDist, &backDist};
+        double sum[3] = {0, 0, 0};
+        int n[3] = {0, 0, 0};
+        for (int i = 0; i < SAMPLES; i++) {
+            for (int j = 0; j < 3; j++) {
+                const int mm = s[j]->get_distance();
+                if (mm > 20 && mm < 2000) { sum[j] += mm; n[j]++; }
             }
-            pros::delay(10);
+            pros::delay(35);
         }
+        auto avg = [&](int j) { return n[j] > SAMPLES / 2 ? sum[j] / n[j] / 25.4 : NAN; };
+        sideF = avg(0); sideR = avg(1); back = avg(2);
+    }
+
+    static bool correctFromWall(double& x, double& y, double theta, double sensorDir,
+                                double measured, double expected, const char* name) {
+        if (expected <= 0 || !std::isfinite(measured)) return false;
+        const double beam = theta + sensorDir;
+        const long   wall = std::lround(beam / 90.0);
+        const double skew = beam - wall * 90.0;
+        if (std::fabs(skew) > MAX_SKEW_DEG) return false;
+        const double err = measured * std::cos(degToRad(skew)) - expected;
+        if (std::fabs(err) > MAX_CORRECTION) return false;
+        switch (((wall % 4) + 4) % 4) {
+            case 0: y -= err; break;
+            case 1: x -= err; break;
+            case 2: y += err; break;
+            case 3: x += err; break;
+        }
+        printf("[recal] %s: read %.2f, expected %.2f, shift %.2f\n", name, measured, expected, err);
+        return true;
+    }
+
+    // pass 0 to skip a sensor
+    bool recalibrateOdom(double expectedSide, double expectedBack) {
+        double sideF, sideR, back;
+        readWalls(sideF, sideR, back);
+
+        double side = NAN;
+        if (std::isfinite(sideF) && std::isfinite(sideR))
+            side = std::fabs(sideF - sideR) <= SIDE_AGREE_IN ? (sideF + sideR) / 2.0 : std::max(sideF, sideR);
+        else if (std::isfinite(sideF)) side = sideF;
+        else if (std::isfinite(sideR)) side = sideR;
+
+        const Pose p = chassis.getPose();
+        double x = p.x, y = p.y;
+        const bool s = correctFromWall(x, y, p.theta, SIDE_SENSOR_DIR, side, expectedSide, "side");
+        const bool b = correctFromWall(x, y, p.theta, BACK_SENSOR_DIR, back, expectedBack, "back");
+
+        if (s || b) chassis.setPose(x, y, p.theta);
+        printf("[recal] (%.2f, %.2f) -> (%.2f, %.2f)\n", p.x, p.y, x, y);
+        return s || b;
+    }
+
+    void printWallReadings() {
+        double f, r, b;
+        readWalls(f, r, b);
+        printf("[recal] sideF %.2f  sideR %.2f  back %.2f\n", f, r, b);
     }

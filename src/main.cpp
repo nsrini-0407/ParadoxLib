@@ -23,13 +23,14 @@ void initialize() {
 	gui::setLogoImage(&logo);
 	gui::setOdomDebugProvider(get_odom_debug_data);
 	gui::setAutonRoutines({
-        {"Left WP",   [](){ leftAuton(chassis); }},
-        {"Right WP",  [](){ rightAuton(chassis); }},
+        {"closeSafe",   [](){ closeSafe(chassis); }},
+        {"closeDoubleWall",  [](){ closeDoubleWall(chassis); }},
+		{"doubleLinePin", [](){ doubleLinePin(chassis); }},
         {"Skills",    [](){ skillsAuton(chassis); }},
         {"Do Nothing",[](){}},
     });
 	gui::init();
-	//gui::forceSelectAuton("Left WP");   // DEBUG: skip the touchscreen picker
+	
 
 	if (!chassis.calibrate()) {
 			printf("[robot] IMU FAILED to calibrate - check port 11 / reseat the sensor\n");
@@ -43,7 +44,7 @@ void initialize() {
 		optical.set_led_pwm(100);
 		color = "Red";
 		chassis.setBrakeMode(pros::MotorBrake::hold);
-		flipper.set_brake_mode(pros::MotorBrake::hold);
+		claw.set_brake_mode(pros::MotorBrake::hold);
 		chassis.setPose(0,0,0);
 	}
 
@@ -52,7 +53,7 @@ void competition_initialize() {}
 	
 
 void autonomous() {
-	//gui::forceSelectAuton("Left WP");
+	gui::forceSelectAuton("closeDoubleWall");
 	gui::runSelectedAuton();
 }
 
@@ -64,7 +65,6 @@ void opcontrol() {
 	uint32_t lastPrint = 0;
 	pros::Task liftTask(liftControl);
 	pros::Task rollTask([]{autoRoller(color);});
-	pros::Task flipTask(flipperControl);
 
 	while (true) {
 
@@ -93,6 +93,7 @@ void opcontrol() {
 		// 	}
 		// }
 
+		
 		if (master.get_digital_new_press(DIGITAL_R1)) {
 			if (!CT1) {
 				claw.move_voltage(12000);
@@ -114,12 +115,6 @@ void opcontrol() {
 				CT2 = false;
 				CT1 = false;
 			}
-		}
-		if (master.get_digital_new_press(DIGITAL_Y)) {
-			intake.move_voltage(12000);
-		}
-		if (master.get_digital_new_press(DIGITAL_RIGHT)) {
-			intake.move_voltage(-12000);
 		}
 		pros::delay(20);
 	}
