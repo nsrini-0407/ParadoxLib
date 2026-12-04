@@ -40,14 +40,6 @@ pros::Rotation backRotation(19);
 pros::Rotation liftRotation(16);
 pros::Optical optical(7);
 pros::Distance clampDistance(11);
-pros::Distance backRightDist(4);
-pros::Distance frontRightDist(6);
-pros::Distance backSideDist(5);
-
-
-TrackingWheel leftWheel (&leftRotation,  2, -1.5,  1.0, true);
-TrackingWheel rightWheel(&rightRotation, 2, +1.5,  1.0, true);
-TrackingWheel backWheel (&backRotation,  2, -1.25, 1.0, true);
 
 IMU imu(21);
 

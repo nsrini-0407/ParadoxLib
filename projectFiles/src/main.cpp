@@ -53,7 +53,7 @@ void competition_initialize() {}
 	
 
 void autonomous() {
-	gui::forceSelectAuton("doubleLinePin");
+	gui::forceSelectAuton("closeDoubleWall");
 	gui::runSelectedAuton();
 }
 
