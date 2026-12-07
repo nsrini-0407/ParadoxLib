@@ -22,7 +22,9 @@ extern pros::Rotation leftRotation;
 extern pros::Rotation rightRotation;
 extern pros::Rotation backRotation;
 extern pros::Rotation liftRotation;
-extern pros::Optical optical;
+extern pros::Optical rightOptical;
+extern pros::Optical leftOptical;
+
 extern pros::Distance clampDistance;
 extern pros::Distance backRightDist;
 extern pros::Distance frontRightDist;
@@ -54,7 +56,7 @@ extern double liftVelocity;
 extern void moveLift(double targetLevel);
 extern void liftControl();
 extern void autoRoller(std::string team);
-extern void skillsStart();
+extern void beginskills(); 
 extern void flipperControl();
 
 

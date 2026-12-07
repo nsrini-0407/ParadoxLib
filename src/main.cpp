@@ -23,11 +23,10 @@ void initialize() {
 	gui::setLogoImage(&logo);
 	gui::setOdomDebugProvider(get_odom_debug_data);
 	gui::setAutonRoutines({
-        {"closeSafe",   [](){ closeSafe(chassis); }},
-        {"closeDoubleWall",  [](){ closeDoubleWall(chassis); }},
-		{"doubleLinePin", [](){ doubleLinePin(chassis); }},
+        {"safeAuto",   [](){ closeSafe(chassis); }},
+        {"doubleWall",  [](){ closeDoubleWall(chassis); }},
+		{"doubleLine", [](){ doubleLinePin(chassis); }},
         {"Skills",    [](){ skillsAuton(chassis); }},
-        {"Do Nothing",[](){}},
     });
 	gui::init();
 	
@@ -41,7 +40,8 @@ void initialize() {
 		liftMotors.set_brake_mode_all(pros::MotorBrake::hold);
 		liftMotors.set_gearing_all(pros::MotorCartridge::red);
 		liftMotors.set_encoder_units_all(pros::E_MOTOR_ENCODER_ROTATIONS);
-		optical.set_led_pwm(100);
+		rightOptical.set_led_pwm(100);
+		leftOptical.set_led_pwm(100);
 		color = "Red";
 		chassis.setBrakeMode(pros::MotorBrake::hold);
 		claw.set_brake_mode(pros::MotorBrake::hold);
@@ -53,7 +53,7 @@ void competition_initialize() {}
 	
 
 void autonomous() {
-	gui::forceSelectAuton("closeDoubleWall");
+	//gui::forceSelectAuton("closeSafe");
 	gui::runSelectedAuton();
 }
 
@@ -115,6 +115,10 @@ void opcontrol() {
 				CT2 = false;
 				CT1 = false;
 			}
+		}
+
+		if (gui::getSelectedAutonName() == "Skills" && master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_X)) {
+			
 		}
 		pros::delay(20);
 	}
