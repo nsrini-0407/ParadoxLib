@@ -49,7 +49,7 @@ bool flipperToggle = false;
 bool CT1 = false;
 bool CT2 = false;
 int autonselector = 1;
-int r = 1;
+int r = -1;
 double currRoll = 0;
 double currPitch = 0;
 bool correction = false;
@@ -144,15 +144,10 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
                 liftMotors.brake();
                 correction = false;
             } else if (master.get_digital(pros::E_CONTROLLER_DIGITAL_L1) && !correction) {
-                //normal lift
-                if (liftRotation.get_position() > 11750) {
-                    liftMotors.brake();
-                } else {
-                    liftMotors.move_voltage(12000);
-                    chassis.setArcadeMaxSpeed(80);
-                }
+                liftMotors.move_voltage(12000);
+                chassis.setArcadeMaxSpeed(80);
             }else if (master.get_digital(pros::E_CONTROLLER_DIGITAL_L2) && !correction) {
-                if (liftRotation.get_position() < 2850) {
+                if (std::abs(liftRotation.get_position() - 31500) < 1000) {
                     liftMotors.brake();
                 } else {
                     liftMotors.move_voltage(-9000);

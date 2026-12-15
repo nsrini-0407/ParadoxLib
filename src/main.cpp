@@ -25,8 +25,7 @@ void initialize() {
 	gui::setAutonRoutines({
         {"safeAuto",   [](){ closeSafe(chassis); }},
         {"doubleWall",  [](){ closeDoubleWall(chassis); }},
-		{"doubleLine", [](){ doubleLinePin(chassis); }},
-        {"Skills",    [](){ skillsAuton(chassis); }},
+		{"skills", [](){ skillsAuton(chassis); }},
     });
 	gui::init();
 	
@@ -42,7 +41,7 @@ void initialize() {
 		liftMotors.set_encoder_units_all(pros::E_MOTOR_ENCODER_ROTATIONS);
 		rightOptical.set_led_pwm(100);
 		leftOptical.set_led_pwm(100);
-		color = "Red";
+		color = "Blue";
 		chassis.setBrakeMode(pros::MotorBrake::hold);
 		claw.set_brake_mode(pros::MotorBrake::hold);
 		chassis.setPose(0,0,0);
@@ -53,12 +52,12 @@ void competition_initialize() {}
 	
 
 void autonomous() {
-	//gui::forceSelectAuton("closeSafe");
+	//gui::forceSelectAuton("doubleWall");
 	gui::runSelectedAuton();
 }
 
 void opcontrol() {
-	
+	chassis.brake();
 	pros::Controller master(pros::E_CONTROLLER_MASTER);
 	liftMotors.set_brake_mode_all(pros::MotorBrake::hold);
 	chassis.setBrakeMode(pros::MotorBrake::coast);   // driver feel; auton re-sets brake
@@ -82,16 +81,6 @@ void opcontrol() {
 			       (unsigned long)chassis.getOdom().getRejectedSamples(),
 			       chassis.getOdom().isHeadingFromImu() ? "" : "   [heading from WHEELS - IMU down]");
 		}
-
-		//create the boolean toggle to control the states
-		// if (master.get_digital(DIGITAL_R1) || master.get_digital(DIGITAL_R2)) { //if a new press is registered
-		// 	if (master.get_digital(DIGITAL_R1)){
-		// 		claw.move_voltage(12000);
-		// 	}
-		// 	if (master.get_digital(DIGITAL_R2)){
-		// 		claw.move_voltage(-12000);
-		// 	}
-		// }
 
 		
 		if (master.get_digital_new_press(DIGITAL_R1)) {
