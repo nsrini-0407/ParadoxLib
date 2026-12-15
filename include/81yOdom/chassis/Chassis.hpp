@@ -1,6 +1,8 @@
 #pragma once
 #include "81yOdom/odometry/Odom.hpp"
 #include "81yOdom/pid/PID.hpp"
+#include "81yOdom/sensors/WallSensor.hpp"
+#include "81yOdom/utils/math.hpp"
 #include "pros/motor_group.hpp"
 #include "pros/misc.hpp"
 #include "pros/rtos.hpp"
@@ -37,6 +39,18 @@ struct ControllerSettings {
     double largeErrorTimeout = 500;    // ms
 
     double slew = 0.0;                 // max output change per second; 0 = off
+
+    // Separate limit for BRAKING (output shrinking toward zero), %/s.
+    //   NAN (default)  braking is limited by `slew` too - the original
+    //                  symmetric behaviour, unchanged.
+    //   0              braking is not limited; `slew` only limits acceleration.
+    //   e.g. 900       braking is limited, but 3x faster than a slew of 300.
+    // With the symmetric limit the PID cannot stop the robot where it wants
+    // to (see slewSplit in math.hpp). Turning this on changes how every motion
+    // ends, so gains and timeouts tuned without it need re-tuning - try it per
+    // motion first:  chassis.turnToAngle(90, 1500, {.turnTune = {.brakeSlew = 900}});
+    double brakeSlew = NAN;
+
     double dFilter = 0.6;              // derivative low-pass 0..1
 
     PIDConfig toPID() const {
@@ -64,8 +78,9 @@ struct ControllerOverride {
     double largeError        = NAN;
     double largeErrorTimeout = NAN;
 
-    double slew    = NAN;
-    double dFilter = NAN;
+    double slew      = NAN;
+    double brakeSlew = NAN;
+    double dFilter   = NAN;
 
     ControllerSettings applyTo(ControllerSettings base) const {
         auto pick = [](double over, double& field) { if (!std::isnan(over)) field = over; };
@@ -78,9 +93,42 @@ struct ControllerOverride {
         pick(largeError, base.largeError);
         pick(largeErrorTimeout, base.largeErrorTimeout);
         pick(slew, base.slew);
+        pick(brakeSlew, base.brakeSlew);
         pick(dFilter, base.dFilter);
         return base;
     }
+};
+
+// The output limiter every motion uses. brakeSlew unset = the original
+// symmetric slew(), bit for bit.
+inline double applySlew(double target, double current, const ControllerSettings& c, double dt) {
+    if (std::isnan(c.brakeSlew)) return slew(target, current, c.slew, dt);
+    return slewSplit(target, current, c.slew, c.brakeSlew, dt);
+}
+
+// Why a motion ended.
+enum class MotionExit {
+    NONE,           // no motion has finished yet
+    SETTLED,        // inside smallError for smallErrorTimeout - a clean finish
+    SETTLED_LOOSE,  // inside largeError for largeErrorTimeout
+    HANDOFF,        // reached handoffRange; handed to the next motion without braking
+    TIMEOUT,        // ran out of time - the robot was NOT where it was asked to be
+    STALLED,        // far from target and not moving (hit something)
+    CANCELLED,      // another motion or stopMotion() took over
+    HEADING_LOST,   // no trusted heading source (IMU down, wheel fallback unverified)
+};
+const char* motionExitName(MotionExit e);
+
+// What the last motion did. Read it after the motion has finished.
+struct MotionResult {
+    const char* motion    = "";               // "turnToAngle", "driveToPoint", ...
+    MotionExit  exit      = MotionExit::NONE;
+    uint32_t    elapsedMs = 0;
+    uint32_t    timeoutMs = 0;
+    double      error     = 0.0;              // what was left: inches for drives, degrees for turns
+    double      linVel    = 0.0;              // in/s at the moment it ended
+    double      angVel    = 0.0;              // deg/s at the moment it ended
+    Pose        pose;                         // where odometry had the robot
 };
 
 // Stall detection. If the robot is far from target and not moving, the motion
@@ -190,6 +238,35 @@ class Chassis {
         void stopMotion();
         bool isMoving() const { return motionRunning.load(); }
 
+        // Motion report
+        //
+        // Every motion prints one line when it ends, e.g.
+        //   [81y] turnToAngle(-90.0)  TIMEOUT 650/650 ms  left +7.31 deg  moving 0.4 in/s 85 deg/s  pose(-0.2,-12.4,-82.7)
+        // TIMEOUT with the robot still moving means the motion was cut off
+        // mid-swing: where it ends then depends on battery and timing, which
+        // is run-to-run variance. Set logMotions = false to silence it.
+        bool logMotions = true;
+        MotionResult lastMotion() const { return lastResult; }
+        // Tally of exits since the last resetMotionStats(), plus odometry
+        // fault counters. Call at the end of a routine.
+        void printMotionSummary() const;
+        void resetMotionStats();
+        uint32_t motionExitCount(MotionExit e) const { return exitCounts[(int)e].load(); }
+
+        // Distance-sensor wall resets. See docs/DistanceSensors.md.
+        //
+        // resetFromWall: read `sensor`, work out where the robot must be for
+        // that reading given the wall's position, and move the pose's x (or y)
+        // there. Returns ok=false and changes nothing if the reading cannot be
+        // trusted - `reason` says why.
+        WallResetResult resetFromWall(const WallSensor& sensor, Wall wall, WallResetOptions o = {});
+        // learnWall: the reverse. With the robot at a pose you trust, returns
+        // (and prints) where the wall the sensor is looking at must be. Paste
+        // that number into wallX()/wallY() in your routine.
+        double learnWall(const WallSensor& sensor, Wall::Axis axis, WallResetOptions o = {});
+        // Median distance in inches from `samples` readings, NAN if unreadable.
+        double readWallSensor(const WallSensor& sensor, int samples = 5, int sampleGapMs = 35);
+
         // Manual drive (percent, -100..100) 
         void tank(double left, double right);
         void arcade(double throttle, double turn);
@@ -220,12 +297,28 @@ class Chassis {
         static constexpr int    CONTROL_PERIOD_MS = 10;
         static constexpr double CLOSE_RANGE_IN    = 7.5;
         static constexpr double CLOSE_TURN_CAP    = 12.0;
+        // A motion loop that has not ticked for this long is dead (its task was
+        // killed mid-motion when the competition state changed).
+        static constexpr uint32_t MOTION_DEAD_MS        = 250;
+        // Heading untrusted for longer than this ends the running motion.
+        static constexpr uint32_t HEADING_LOST_ABORT_MS = 60;
 
     private:
         // Motion framework
         void   requestMotionStart(bool background, std::function<void()> body);
         bool   cancelled() const { return cancelRequested.load(); }
         void   endMotion(bool keepMoving);
+        // Ends a motion: brakes (unless handing off), records and prints the result.
+        void   finishMotion(const char* name, const char* target, MotionExit why, uint32_t startMs,
+                            double timeoutMs, double error, const char* unit, bool keepMoving);
+        // Blocks until the odometry task has published a pose newer than
+        // `seenSeq`, then updates it. This is the motion loops' clock: each
+        // iteration runs on a pose that is at most ~1 ms old, instead of at a
+        // random 0-9 ms offset from the odometry tick that differed per motion.
+        void   waitForOdom(uint32_t& seenSeq);
+        bool   headingLost() const { return odom.headingLostForMs() > HEADING_LOST_ABORT_MS; }
+        // True if a motion is flagged as running but its loop stopped ticking.
+        bool   motionIsDead() const;
         // Drive/turn mixer: clamps |turn| to turnCap, desaturates preserving the
         // left/right ratio, sends voltage.
         void   applyOutput(double drive, double turn, double maxSpeed, double turnCap);
@@ -245,6 +338,9 @@ class Chassis {
         std::atomic<bool>   motionRunning{false};
         std::atomic<bool>   cancelRequested{false};
         std::atomic<double> distTravelled{0.0};
+        std::atomic<uint32_t> motionBeatMs{0};     // last time a motion loop ticked
+        std::atomic<uint32_t> exitCounts[8] = {};
+        MotionResult lastResult;
         bool odomTaskStarted = false;
         uint32_t stallSince = 0;
 };

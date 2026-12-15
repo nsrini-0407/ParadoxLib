@@ -26,9 +26,12 @@ extern pros::Optical rightOptical;
 extern pros::Optical leftOptical;
 
 extern pros::Distance clampDistance;
-extern pros::Distance backRightDist;
-extern pros::Distance frontRightDist;
-extern pros::Distance backSideDist;
+extern pros::Distance sideFrontDist;
+extern pros::Distance sideRearDist;
+extern pros::Distance backDist;
+extern WallSensor sideFrontWall;
+extern WallSensor sideRearWall;
+extern WallSensor backWall;
 
 extern TrackingWheel leftWheel;
 extern TrackingWheel rightWheel;
@@ -56,6 +59,7 @@ extern double liftVelocity;
 extern void moveLift(double targetLevel);
 extern void liftControl();
 extern void autoRoller(std::string team);
+extern void printWallReadings();
 extern void beginskills(); 
 extern void flipperControl();
 

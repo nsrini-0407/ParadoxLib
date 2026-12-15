@@ -46,6 +46,15 @@ struct OdomDebugData {
     double y;
     double heading;
     double lift;      // lift rotation sensor, centidegrees (NAN if unplugged)
+
+    // Odometry health, shown as the first line of the readout. `fault` true
+    // turns the readout red. Defaults = healthy, so a provider that does not
+    // fill these in shows nothing alarming.
+    const char* headingSource = "IMU";   // "IMU", "WHEELS", "LOST", "IMU DRIFT"
+    bool fault = false;
+    unsigned imuGaps = 0;          // times the IMU went unreadable
+    unsigned imuFixes = 0;         // times it came back / jumped and was re-zeroed
+    unsigned timeouts = 0;         // motions that ended on timeout since the last reset
 };
 
 using OdomDebugProvider = OdomDebugData (*)();

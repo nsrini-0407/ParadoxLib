@@ -9,6 +9,9 @@ void Odom::setPose(Pose p) {
     // update() read the IMU in the old frame and diffed it against the new
     // prevRotation, the whole setPose heading change was integrated as one
     // cycle of rotation.
+    //
+    // If the IMU is unreadable right now setRotation() is a no-op; prevRotation
+    // still moves, and update() re-anchors the sensor to it when it returns.
     ScopedLock lock(mutex);
     if (s.imu) s.imu->setRotation(p.theta);
     pose = p;
@@ -19,6 +22,42 @@ void Odom::setPose(Pose p) {
 Pose Odom::getPose() const {
     ScopedLock lock(mutex);
     return pose;
+}
+
+OdomSample Odom::sample() const {
+    ScopedLock lock(mutex);
+    OdomSample out;
+    out.pose = pose;
+    out.stampMs = lastUpdateMs;
+    out.seq = updateCount.load();
+    return out;
+}
+
+void Odom::shift(double dx, double dy) {
+    ScopedLock lock(mutex);
+    pose.x += dx;
+    pose.y += dy;
+}
+
+OdomHealth Odom::health() const {
+    ScopedLock lock(mutex);
+    OdomHealth h;
+    h.headingFromImu       = headingFromImu;
+    h.headingLost          = headingLost;
+    h.wheelAgreement       = wheelAgreement;
+    h.wheelHeadingVerified = wheelAgreement > AGREE_TRUST;
+    h.imuGaps              = imuGaps;
+    h.imuReanchors         = imuReanchors;
+    h.headingLostCycles    = headingLostCycles;
+    h.rejectedSamples      = rejectedSamples;
+    return h;
+}
+
+uint32_t Odom::headingLostForMs() const {
+    ScopedLock lock(mutex);
+    if (!headingLost) return 0;
+    const uint32_t d = pros::millis() - headingLostSinceMs;
+    return d ? d : 1;
 }
 
 void Odom::reset() {
@@ -73,21 +112,83 @@ void Odom::update() {
     const bool h2ok = usable(s.horizontal2, dH2);
 
     //  Heading change 
-    double dThetaDeg = 0.0;
-    if (std::isfinite(imuRot)) {
-        if (havePrevRotation) dThetaDeg = imuRot - prevRotation;
-        prevRotation = imuRot;
-        havePrevRotation = true;
-        headingFromImu = true;
-    } else if (v1ok && v2ok) {
-        // Wheel-derived fallback. Only trustworthy with two healthy verticals.
+    //
+    // The IMU is the heading source. Three things can go wrong with it, and
+    // each used to end in a robot pointing the wrong way:
+    //
+    //  1. It becomes unreadable for a while (cable, port, static). The wheels
+    //     carried the heading through the gap, but prevRotation stayed at the
+    //     last good reading - so when the IMU returned, `imuRot - prevRotation`
+    //     was the whole rotation during the gap and it was added a second time.
+    //  2. It loses power and comes back counting from zero. That difference
+    //     was integrated as one cycle of rotation: the heading jumped by
+    //     however far the robot was from its starting heading.
+    //  3. The wheel fallback itself can be inverted without anyone knowing
+    //     (see HeadingFallback).
+    //
+    // So: prevRotation is carried through a gap, a sensor that returns (or
+    // steps further than a robot can turn in one cycle) is re-anchored to the
+    // carried heading instead of being believed, and the wheels are only used
+    // for heading once they have agreed with the IMU.
+    const double maxHeadingStep = MAX_TURN_RATE * dt + 2.0;
+
+    double wheelStep = 0.0;
+    bool   wheelStepOk = false;
+    if (v1ok && v2ok) {
         const double span = s.vertical2->getOffset() - s.vertical1->getOffset();
         if (std::fabs(span) > 1e-6) {
-            dThetaDeg = toDeg((dV1 - dV2) / span);
+            wheelStep = toDeg((dV1 - dV2) / span);
+            wheelStepOk = std::fabs(wheelStep) <= maxHeadingStep;
         }
-        headingFromImu = false;
     }
-    // else: no heading source this cycle; hold theta.
+    const bool trustWheels = wheelStepOk
+        && (headingFallback == HeadingFallback::ALWAYS
+            || (headingFallback == HeadingFallback::VERIFIED && wheelAgreement > AGREE_TRUST));
+
+    double dThetaDeg = 0.0;
+    if (std::isfinite(imuRot)) {
+        if (!havePrevRotation) { prevRotation = imuRot; havePrevRotation = true; }
+        double step = imuRot - prevRotation;
+
+        if (imuWasBad || std::fabs(step) > maxHeadingStep) {
+            // Its zero no longer lines up with the heading we carried. Slide
+            // the zero so it reads the carried heading, and take this one
+            // cycle's rotation from the wheels if they are trusted.
+            imuReanchors++;
+            step = trustWheels ? wheelStep : 0.0;
+            const double carried = prevRotation + step;
+            s.imu->shiftRotation(carried - imuRot);
+            prevRotation = carried;
+        } else {
+            if (wheelStepOk && std::fabs(step) > AGREE_MIN_STEP) {
+                // Healthy IMU and a real turn: score whether the wheels agree.
+                const double ratio = wheelStep / step;
+                const double agrees = (ratio > AGREE_RATIO_MIN && ratio < AGREE_RATIO_MAX) ? 1.0 : 0.0;
+                wheelAgreement = lowPass(wheelAgreement, agrees, 0.98);
+            }
+            prevRotation = imuRot;
+        }
+
+        dThetaDeg = step;
+        headingFromImu = true;
+        imuWasBad = false;
+        headingLost = false;
+    } else {
+        if (!imuWasBad) imuGaps++;
+        imuWasBad = true;
+        headingFromImu = false;
+        if (trustWheels) {
+            dThetaDeg = wheelStep;
+            prevRotation += wheelStep;      // carry the heading through the gap
+            havePrevRotation = true;
+            headingLost = false;
+        } else {
+            // No trusted source: hold theta. Motions see headingLostForMs()
+            // and stop rather than steer on a heading that is not updating.
+            if (!headingLost) { headingLost = true; headingLostSinceMs = now; }
+            headingLostCycles++;
+        }
+    }
 
     const double dTheta = toRad(dThetaDeg);
 
@@ -125,4 +226,6 @@ void Odom::update() {
     // filtering because these feed stall detection, not the control loop.
     linVel = lowPass(linVel, localY / dt, 0.7);
     angVel = lowPass(angVel, dThetaDeg / dt, 0.7);
+
+    updateCount.fetch_add(1);
 }

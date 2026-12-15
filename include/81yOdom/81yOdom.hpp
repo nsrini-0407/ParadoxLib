@@ -6,6 +6,7 @@
 #include "81yOdom/pid/PID.hpp"
 #include "81yOdom/sensors/TrackingWheel.hpp"
 #include "81yOdom/sensors/IMU.hpp"
+#include "81yOdom/sensors/WallSensor.hpp"
 #include "81yOdom/odometry/Pose.hpp"
 #include "81yOdom/odometry/Odom.hpp"
 #include "81yOdom/chassis/Chassis.hpp"

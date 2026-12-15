@@ -26,9 +26,23 @@ pros::Motor leftBackMotor(2);
 pros::Motor rightFrontMotor(-8);
 pros::Motor rightBackMotor(-9);
 
-pros::Distance sideFrontDist(12);
-pros::Distance sideRearDist(13);
-pros::Distance backDist(14);
+// ── Wall sensors (distance-sensor resets) ── guide: docs/DistanceSensors.md
+//
+// TODO(81Y): these are PLACEHOLDERS. The ports used to be 12, 13 and 14, which
+// are the lift motors and the right tracking wheel, so the sensors could never
+// have read anything. 4, 5 and 6 are simply unused ports: set each one to the
+// port its sensor is really plugged into, and replace the zeros below with the
+// measured position of the sensor's front face (inches from the tracking
+// centre; + = robot's right / robot's front). Until then every reset is
+// refused with "sensor not reading" and the pose is left alone.
+pros::Distance sideFrontDist(4);
+pros::Distance sideRearDist(5);
+pros::Distance backDist(6);
+
+//                         sensor          right  forward  facing  name
+WallSensor sideFrontWall{ &sideFrontDist,   0.0,    0.0,   -90.0, "side-front" };   // -90 = looks out the left side
+WallSensor sideRearWall { &sideRearDist,    0.0,    0.0,   -90.0, "side-rear"  };   // +90 if yours look right
+WallSensor backWall     { &backDist,        0.0,    0.0,   180.0, "back"       };
 
 TrackingWheel leftWheel (&leftRotation,  2, -1.625,  1.0, true);
 TrackingWheel rightWheel(&rightRotation, 2, +1.625,  1.0, true);
@@ -59,14 +73,6 @@ double blueHue = 210;
 bool runTip = true;
 double liftVelocity = 0;
 const double DOWN = 0;
-
-
-constexpr double SIDE_SENSOR_DIR = -90.0;   // -90 left, +90 right
-constexpr double BACK_SENSOR_DIR = 180.0;
-constexpr double MAX_CORRECTION  = 6.0;
-constexpr double MAX_SKEW_DEG    = 15.0;
-constexpr double SIDE_AGREE_IN   = 1.5;
-constexpr int    SAMPLES         = 5;
 
 
 //Odom configuration settings
@@ -128,8 +134,17 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
 		}
     }
 
+    // True only while the driver is in control. The driver tasks below are
+    // started once and live for the whole program, so they must stand down
+    // during autonomous: they brake the lift and the roller every cycle, which
+    // cancelled whatever the routine had just commanded.
+    static bool driverInControl() {
+        return !pros::competition::is_autonomous() && !pros::competition::is_disabled();
+    }
+
     void liftControl() { 
         while (true) {
+            if (!driverInControl()) { pros::delay(20); continue; }
             currRoll = imu.raw().get_roll();
             currPitch = imu.raw().get_pitch();
             liftVelocity = liftMotors.get_actual_velocity_all().at(0);  
@@ -165,6 +180,7 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
 
     void autoRoller(std::string team) {
         while (true) {
+                if (!driverInControl()) { pros::delay(20); continue; }
                 if (team == "Red") {
                     while (master.get_digital(DIGITAL_B) && !((std::abs(rightOptical.get_hue() - redHue) <= 20) || (std::abs(leftOptical.get_hue() - redHue) <= 20))) {
                         roller.move_voltage(5750);
@@ -198,68 +214,14 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
     // }
 
         
-    // Distance Sensor Resets
-    static double degToRad(double d) { return d * M_PI / 180.0; }
+    // Distance sensor resets live in the library now: chassis.resetFromWall(),
+    // chassis.learnWall(). See docs/DistanceSensors.md.
 
-    static void readWalls(double& sideF, double& sideR, double& back) {
-        pros::Distance* s[3] = {&sideFrontDist, &sideRearDist, &backDist};
-        double sum[3] = {0, 0, 0};
-        int n[3] = {0, 0, 0};
-        for (int i = 0; i < SAMPLES; i++) {
-            for (int j = 0; j < 3; j++) {
-                const int mm = s[j]->get_distance();
-                if (mm > 20 && mm < 2000) { sum[j] += mm; n[j]++; }
-            }
-            pros::delay(35);
-        }
-        auto avg = [&](int j) { return n[j] > SAMPLES / 2 ? sum[j] / n[j] / 25.4 : NAN; };
-        sideF = avg(0); sideR = avg(1); back = avg(2);
-    }
-
-    static bool correctFromWall(double& x, double& y, double theta, double sensorDir,
-                                double measured, double expected, const char* name) {
-        if (expected <= 0 || !std::isfinite(measured)) return false;
-        const double beam = theta + sensorDir;
-        const long   wall = std::lround(beam / 90.0);
-        const double skew = beam - wall * 90.0;
-        if (std::fabs(skew) > MAX_SKEW_DEG) return false;
-        const double err = measured * std::cos(degToRad(skew)) - expected;
-        if (std::fabs(err) > MAX_CORRECTION) return false;
-        switch (((wall % 4) + 4) % 4) {
-            case 0: y -= err; break;
-            case 1: x -= err; break;
-            case 2: y += err; break;
-            case 3: x += err; break;
-        }
-        printf("[recal] %s: read %.2f, expected %.2f, shift %.2f\n", name, measured, expected, err);
-        return true;
-    }
-
-    // pass 0 to skip a sensor
-    bool recalibrateOdom(double expectedSide, double expectedBack) {
-        double sideF, sideR, back;
-        readWalls(sideF, sideR, back);
-
-        double side = NAN;
-        if (std::isfinite(sideF) && std::isfinite(sideR))
-            side = std::fabs(sideF - sideR) <= SIDE_AGREE_IN ? (sideF + sideR) / 2.0 : std::max(sideF, sideR);
-        else if (std::isfinite(sideF)) side = sideF;
-        else if (std::isfinite(sideR)) side = sideR;
-
-        const Pose p = chassis.getPose();
-        double x = p.x, y = p.y;
-        const bool s = correctFromWall(x, y, p.theta, SIDE_SENSOR_DIR, side, expectedSide, "side");
-        const bool b = correctFromWall(x, y, p.theta, BACK_SENSOR_DIR, back, expectedBack, "back");
-
-        if (s || b) chassis.setPose(x, y, p.theta);
-        printf("[recal] (%.2f, %.2f) -> (%.2f, %.2f)\n", p.x, p.y, x, y);
-        return s || b;
-    }
-
+    // Setup helper: prints what each wall sensor reads right now (inches).
     void printWallReadings() {
-        double f, r, b;
-        readWalls(f, r, b);
-        printf("[recal] sideF %.2f  sideR %.2f  back %.2f\n", f, r, b);
+        printf("[walls] side-front %.2f   side-rear %.2f   back %.2f   (nan = not reading)\n",
+               chassis.readWallSensor(sideFrontWall), chassis.readWallSensor(sideRearWall),
+               chassis.readWallSensor(backWall));
     }
 
     void beginSkills() {
