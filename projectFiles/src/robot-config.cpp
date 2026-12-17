@@ -158,23 +158,15 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
                 liftMotors.brake();
                 correction = false;
             } else if (master.get_digital(pros::E_CONTROLLER_DIGITAL_L1) && !correction) {
-                //normal lift
-                if (liftRotation.get_position() > 11750) {
-                    liftMotors.brake();
-                } else {
-                    liftMotors.move_voltage(12000);
-                    chassis.setArcadeMaxSpeed(80);
-                }
+                liftMotors.move_voltage(12000);
+                chassis.setArcadeMaxSpeed(80);
             }else if (master.get_digital(pros::E_CONTROLLER_DIGITAL_L2) && !correction) {
-                if (liftRotation.get_position() < 2850) {
+                if (std::abs(liftRotation.get_position() - 31500) < 1000) {
                     liftMotors.brake();
                 } else {
                     liftMotors.move_voltage(-9000);
                     chassis.setArcadeMaxSpeed(127);
                 }
-                // if (liftVelocity < 20) {
-                //     roller.move_voltage(-12000);
-                // }
             } else {
                 liftMotors.brake();
             }
@@ -206,26 +198,6 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
             pros::delay(10);
         }
     }
-
-    void skillsStart() {
-		roller.move(-127);
-		pros::delay(500);
-		roller.brake();
-		chassis.driveToPoint(0 ,-14.5, 1200, {.reverse = true, .speedFloor = 7.5 , .handoffRange = 1});
-		chassis.turnToAngle(90, 1200, {.speedFloor = 15, .handoffRange = 0.5});
-		chassis.driveToPoint(-13.5, -14.5, 750, {.reverse = true, .background = true});
-		liftMotors.move_voltage(12000);
-		pros::delay(175);
-		liftMotors.brake();
-		chassis.waitForMotion();
-		liftMotors.move_voltage(-8000);
-		pros::delay(200);
-		liftMotors.brake();
-		// claw.set_value(true);
-		pros::delay(200);
-    }
-
-        
     // Distance sensor resets live in the library now: chassis.resetFromWall(),
     // chassis.learnWall(). See docs/DistanceSensors.md.
 
