@@ -16,8 +16,18 @@ class IMU {
     public: 
         explicit IMU(int port) : imu(port) {}
 
-        // Blocking calibration with retry. 
+        // Blocking calibration with retry.
+        //
+        // After the sensor reports done, the heading is watched for
+        // DRIFT_CHECK_MS. A sensor calibrated while the robot was being carried
+        // or bumped comes out with a gyro bias and its heading creeps for the
+        // whole match (3 deg/s of bias is ~45 deg by the end of a 15 s routine).
+        // If it creeps here, the calibration is thrown away and repeated. If it
+        // still creeps on the last attempt the sensor is used anyway and
+        // isDrifting() reports it, so the caller can warn the driver.
         bool calibrate(int maxAttempts = 3) {
+            drifting = false;
+            driftRate = 0.0;
             for (int attempt = 1; attempt <= maxAttempts; attempt++) {
                 if (imu.reset(true) == PROS_ERR) {
                     pros::delay(250);
@@ -26,19 +36,38 @@ class IMU {
                 // reset(true) returns when the sensor says it is done; give it
                 // a beat and confirm it actually produces numbers.
                 pros::delay(50);
-                if (!imu.is_calibrating() && std::isfinite(imu.get_rotation())) {
-                    imu.tare_rotation();
-                    offset = 0.0;
-                    calibrated = true;
-                    return true;
+                if (imu.is_calibrating() || !std::isfinite(imu.get_rotation())) {
+                    pros::delay(250);
+                    continue;
                 }
-                pros::delay(250);
+
+                // Fastest rate the sensor supports. At the 10 ms default the
+                // heading is up to 10 ms older than the 5 ms tracking wheels it
+                // is combined with, and that skew is fixed at boot - so the
+                // odometry error it causes in curves differs run to run.
+                imu.set_data_rate(DATA_RATE_MS);
+
+                const double r0 = imu.get_rotation();
+                pros::delay(DRIFT_CHECK_MS);
+                const double r1 = imu.get_rotation();
+                driftRate = (r1 - r0) / (DRIFT_CHECK_MS / 1000.0);
+                drifting = !std::isfinite(driftRate) || std::fabs(driftRate) > MAX_DRIFT_DEG_PER_SEC;
+                if (drifting && attempt < maxAttempts) continue;   // moved during calibration: redo it
+
+                imu.tare_rotation();
+                offset = 0.0;
+                calibrated = true;
+                return true;
             }
             calibrated = false;
             return false;
         }
 
         bool isCalibrated() const { return calibrated; }
+        // True if the heading was still creeping after the last calibration
+        // attempt (robot moved while calibrating). getDriftRate() is deg/s.
+        bool   isDrifting()   const { return drifting; }
+        double getDriftRate() const { return driftRate; }
         bool isCalibrating() const { return imu.is_calibrating(); }
 
         // Continuous heading in degrees, CW positive, unbounded. Returns a
@@ -65,6 +94,11 @@ class IMU {
         }
         void setHeading(double degrees) { setRotation(degrees); }
 
+        // Slide the zero by `degrees` without reading the sensor. The odometry
+        // uses this to re-anchor a sensor that came back from a dropout with a
+        // different zero.
+        void shiftRotation(double degrees) { offset += degrees; }
+
         // Drift correction: actual rotation / reported rotation. Measure with
         // Chassis::measureImuScalar(). 1.0 = trust the sensor as-is.
         void   setScalar(double s) { if (s > 0.5 && s < 2.0) scalar = s; }
@@ -75,10 +109,16 @@ class IMU {
         // Raw device access for anything not wrapped here.
         pros::IMU& raw() { return imu; }
 
+        static constexpr int    DATA_RATE_MS          = 5;     // ms, sensor minimum
+        static constexpr int    DRIFT_CHECK_MS        = 400;   // ms the heading is watched after calibrating
+        static constexpr double MAX_DRIFT_DEG_PER_SEC = 0.5;   // a still, calibrated sensor creeps ~0.02
+
     private: 
         pros::IMU imu; 
         double offset = 0.0;
         double scalar = 1.0;
         bool calibrated = false;
         bool faulted = false;
+        bool drifting = false;
+        double driftRate = 0.0;
 };

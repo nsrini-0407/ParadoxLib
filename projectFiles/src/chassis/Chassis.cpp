@@ -26,8 +26,12 @@ bool Chassis::calibrate(bool calibrateImu) {
     if (calibrateImu && s.imu) {
         ok = s.imu->calibrate();
         if (!ok) {
-            printf("[81yOdom] IMU calibration FAILED after retries. Heading will be "
-                   "wheel-derived if two vertical wheels exist, else held constant.\n");
+            printf("[81yOdom] IMU calibration FAILED after retries. Heading is held and motions "
+                   "will not run until it reads again (see HeadingFallback in Odom.hpp).\n");
+        } else if (s.imu->isDrifting()) {
+            printf("[81yOdom] IMU heading was still creeping at %+.2f deg/s after calibration - the "
+                   "robot was moving while it calibrated. Hold it still and restart the program.\n",
+                   s.imu->getDriftRate());
         }
     }
 
@@ -43,13 +47,16 @@ bool Chassis::calibrate(bool calibrateImu) {
 
     if (!odomTaskStarted) {
         odomTaskStarted = true;
+        // One step above default priority: user tasks (lift loops, printing,
+        // the autonomous routine itself) can no longer make an odometry cycle
+        // late, and a motion loop woken on the same tick always runs after it.
         pros::Task([this] {
             uint32_t wake = pros::millis();
             while (true) {
                 odom.update();
                 pros::Task::delay_until(&wake, CONTROL_PERIOD_MS);
             }
-        }, "81y_odom");
+        }, TASK_PRIORITY_DEFAULT + 1, TASK_STACK_DEPTH_DEFAULT, "81y_odom");
     }
     return ok;
 }
@@ -65,13 +72,21 @@ void Chassis::requestMotionStart(bool background, std::function<void()> body) {
     // never command the motors at once.
     if (motionRunning.load()) {
         cancelRequested.store(true);
-        while (motionRunning.load()) pros::delay(5);
+        while (motionRunning.load()) {
+            // A motion running inline dies with its task when the competition
+            // state changes (autonomous cut off mid-move). It can then never
+            // clear the flag itself, and this loop used to wait on it forever -
+            // the next autonomous run hung at its first motion.
+            if (motionIsDead()) { motionRunning.store(false); break; }
+            pros::delay(5);
+        }
     }
     cancelRequested.store(false);
     distTravelled.store(0.0);
     lateralPID.reset();
     angularPID.reset();
     stallSince = 0;
+    motionBeatMs.store(pros::millis());
     motionRunning.store(true);
 
     if (background) {
@@ -93,12 +108,99 @@ void Chassis::endMotion(bool keepMoving) {
     if (!keepMoving) brake();
 }
 
+bool Chassis::motionIsDead() const {
+    return motionRunning.load() && pros::millis() - motionBeatMs.load() > MOTION_DEAD_MS;
+}
+
 void Chassis::waitForMotion() {
-    while (motionRunning.load()) pros::delay(5);
+    while (motionRunning.load()) {
+        if (motionIsDead()) { motionRunning.store(false); break; }
+        pros::delay(5);
+    }
 }
 
 void Chassis::waitUntilTravelled(double dist) {
-    while (motionRunning.load() && distTravelled.load() < dist) pros::delay(5);
+    while (motionRunning.load() && !motionIsDead() && distTravelled.load() < dist) pros::delay(5);
+}
+
+void Chassis::waitForOdom(uint32_t& seenSeq) {
+    motionBeatMs.store(pros::millis());
+    if (!odomTaskStarted) {                 // calibrate() never ran: nothing to wait on
+        pros::delay(CONTROL_PERIOD_MS);
+        return;
+    }
+    // 1 ms polls: the odometry task runs first on its tick (it has priority),
+    // so the motion loop picks the new pose up within a millisecond of it.
+    // The cap keeps the loop alive if an update is ever late.
+    const uint32_t t0 = pros::millis();
+    while (odom.getUpdateCount() == seenSeq && pros::millis() - t0 < (uint32_t)(CONTROL_PERIOD_MS + 5)) {
+        pros::delay(1);
+    }
+    seenSeq = odom.getUpdateCount();
+}
+
+//  Motion report 
+
+const char* motionExitName(MotionExit e) {
+    switch (e) {
+        case MotionExit::SETTLED:       return "settled";
+        case MotionExit::SETTLED_LOOSE: return "settled-loose";
+        case MotionExit::HANDOFF:       return "handoff";
+        case MotionExit::TIMEOUT:       return "TIMEOUT";
+        case MotionExit::STALLED:       return "STALLED";
+        case MotionExit::CANCELLED:     return "cancelled";
+        case MotionExit::HEADING_LOST:  return "HEADING-LOST";
+        default:                        return "none";
+    }
+}
+
+void Chassis::finishMotion(const char* name, const char* target, MotionExit why, uint32_t startMs,
+                           double timeoutMs, double error, const char* unit, bool keepMoving) {
+    endMotion(keepMoving);
+
+    MotionResult r;
+    r.motion    = name;
+    r.exit      = why;
+    r.elapsedMs = pros::millis() - startMs;
+    r.timeoutMs = (uint32_t)timeoutMs;
+    r.error     = error;
+    r.linVel    = odom.getLinearVelocity();
+    r.angVel    = odom.getAngularVelocity();
+    r.pose      = odom.getPose();
+    lastResult  = r;
+    exitCounts[(int)why].fetch_add(1);
+
+    if (logMotions) {
+        const bool moving = std::fabs(r.linVel) > 2.0 || std::fabs(r.angVel) > 10.0;
+        printf("[81y] %s(%s)  %s %lu/%lu ms  left %+.2f %s  %s %.1f in/s %.0f deg/s  pose(%.1f, %.1f, %.1f)\n",
+               name, target, motionExitName(why),
+               (unsigned long)r.elapsedMs, (unsigned long)r.timeoutMs, error, unit,
+               moving ? "MOVING" : "stopped", r.linVel, r.angVel,
+               r.pose.x, r.pose.y, r.pose.theta);
+    }
+}
+
+void Chassis::resetMotionStats() {
+    for (auto& c : exitCounts) c.store(0);
+}
+
+void Chassis::printMotionSummary() const {
+    uint32_t total = 0;
+    for (const auto& c : exitCounts) total += c.load();
+    auto n = [&](MotionExit e) { return (unsigned long)exitCounts[(int)e].load(); };
+    printf("[81y] motions: %lu | settled %lu, settled-loose %lu, handoff %lu, TIMEOUT %lu, "
+           "STALLED %lu, cancelled %lu, HEADING-LOST %lu\n",
+           (unsigned long)total, n(MotionExit::SETTLED), n(MotionExit::SETTLED_LOOSE),
+           n(MotionExit::HANDOFF), n(MotionExit::TIMEOUT), n(MotionExit::STALLED),
+           n(MotionExit::CANCELLED), n(MotionExit::HEADING_LOST));
+
+    const OdomHealth h = odom.health();
+    printf("[81y] odometry: heading from %s | wheel fallback %s (%.0f%% agreement) | IMU gaps %lu, "
+           "re-anchors %lu, cycles with heading held %lu | wheel jumps rejected %lu\n",
+           h.headingLost ? "NOTHING (held)" : h.headingFromImu ? "IMU" : "WHEELS",
+           h.wheelHeadingVerified ? "verified" : "NOT verified", h.wheelAgreement * 100.0,
+           (unsigned long)h.imuGaps, (unsigned long)h.imuReanchors,
+           (unsigned long)h.headingLostCycles, (unsigned long)h.rejectedSamples);
 }
 
 void Chassis::stopMotion() {

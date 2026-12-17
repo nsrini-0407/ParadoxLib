@@ -2,16 +2,20 @@
 #include "81yOdom/utils/ExitCondition.hpp"
 #include "81yOdom/utils/math.hpp"
 #include <cmath>
+#include <cstdio>
 
 //  Shared helpers
 
 namespace {
 
-// Wall-clock dt for this iteration, seconds. Never asserts a period.
-double stepDt(uint32_t& lastMs) {
-    const uint32_t now = pros::millis();
-    double dt = (now - lastMs) / 1000.0;
-    lastMs = now;
+// dt for this iteration, seconds: the time between the odometry update this
+// iteration is using and the one the previous iteration used. That is the
+// interval the change in pose actually covers, so the derivative is exact even
+// when a cycle runs late. Falls back to the nominal period on the first
+// iteration, if no new pose arrived, or after a stall.
+double stepDt(uint32_t& lastStampMs, uint32_t stampMs) {
+    const double dt = (stampMs - lastStampMs) / 1000.0;
+    lastStampMs = stampMs;
     return (dt <= 0.0 || dt > 0.25) ? Chassis::CONTROL_PERIOD_MS / 1000.0 : dt;
 }
 
@@ -43,29 +47,36 @@ void Chassis::turnToAngle(double theta, double timeoutMs, TurnToAngleOptions o) 
         ExitCondition small(ang.smallError, ang.smallErrorTimeout);
         ExitCondition large(ang.largeError, ang.largeErrorTimeout);
 
-        uint32_t wake = pros::millis();
-        const uint32_t start = wake;
-        uint32_t lastMs = wake;
+        const uint32_t start = pros::millis();
+        uint32_t odomSeq = odom.getUpdateCount();
+        uint32_t lastStamp = odom.sample().stampMs;
+        MotionExit why = MotionExit::TIMEOUT;
+        double lastError = 0.0;
         double prevOut = 0.0;
         double lastTheta = odom.getPose().theta;
         bool earlyExit = false;
 
         while (!cancelled() && pros::millis() - start < (uint32_t)timeoutMs) {
-            const double dt = stepDt(lastMs);
-            const Pose pose = odom.getPose();
+            const OdomSample smp = odom.sample();
+            const double dt = stepDt(lastStamp, smp.stampMs);
+            const Pose pose = smp.pose;
+            odomSeq = smp.seq;      // waitForOdom() below waits for a pose newer than this one
 
             distTravelled.store(distTravelled.load() + std::fabs(normalizeAngle(pose.theta - lastTheta)));
             lastTheta = pose.theta;
 
             const double error = pose.headingError(theta);
 
-            if (small.update(error) || large.update(error)) break;
-            if (o.handoffRange > 0 && std::fabs(error) < o.handoffRange) { earlyExit = true; break; }
-            if (stalled(pros::millis() - start, error, ang.largeError)) break;
+            lastError = error;
+            if (small.update(error)) { why = MotionExit::SETTLED; break; }
+            if (large.update(error)) { why = MotionExit::SETTLED_LOOSE; break; }
+            if (o.handoffRange > 0 && std::fabs(error) < o.handoffRange) { earlyExit = true; why = MotionExit::HANDOFF; break; }
+            if (stalled(pros::millis() - start, error, ang.largeError)) { why = MotionExit::STALLED; break; }
+            if (headingLost()) { why = MotionExit::HEADING_LOST; break; }
 
             double out = angularPID.update(error, dt);
             out = clamp(out, -o.speedCap, o.speedCap);
-            out = slew(out, prevOut, ang.slew, dt);
+            out = applySlew(out, prevOut, ang, dt);
 
             // Floor to beat static friction - but only while there is real
             // error left. Applied inside the settle band it flips sign every
@@ -78,9 +89,12 @@ void Chassis::turnToAngle(double theta, double timeoutMs, TurnToAngleOptions o) 
             prevOut = out;
 
             tank(out, -out);
-            pros::Task::delay_until(&wake, CONTROL_PERIOD_MS);
+            waitForOdom(odomSeq);
         }
-        endMotion(earlyExit && o.speedFloor > 0);
+        if (cancelled()) why = MotionExit::CANCELLED;
+        char target[48];
+        snprintf(target, sizeof(target), "%.1f", theta);
+        finishMotion("turnToAngle", target, why, start, timeoutMs, lastError, "deg", earlyExit && o.speedFloor > 0);
     });
 }
 
@@ -111,9 +125,11 @@ void Chassis::swingToAngle(double theta, Pivot pivotSide, double timeoutMs, Swin
             locked->brake();
         }
 
-        uint32_t wake = pros::millis();
-        const uint32_t start = wake;
-        uint32_t lastMs = wake;
+        const uint32_t start = pros::millis();
+        uint32_t odomSeq = odom.getUpdateCount();
+        uint32_t lastStamp = odom.sample().stampMs;
+        MotionExit why = MotionExit::TIMEOUT;
+        double lastError = 0.0;
         double prevOut = 0.0;
         double lastTheta = odom.getPose().theta;
         // A forced direction only matters while the target is more than 180
@@ -124,8 +140,10 @@ void Chassis::swingToAngle(double theta, Pivot pivotSide, double timeoutMs, Swin
         bool earlyExit = false;
 
         while (!cancelled() && pros::millis() - start < (uint32_t)timeoutMs) {
-            const double dt = stepDt(lastMs);
-            const Pose pose = odom.getPose();
+            const OdomSample smp = odom.sample();
+            const double dt = stepDt(lastStamp, smp.stampMs);
+            const Pose pose = smp.pose;
+            odomSeq = smp.seq;      // waitForOdom() below waits for a pose newer than this one
 
             distTravelled.store(distTravelled.load() + std::fabs(normalizeAngle(pose.theta - lastTheta)));
             lastTheta = pose.theta;
@@ -140,13 +158,16 @@ void Chassis::swingToAngle(double theta, Pivot pivotSide, double timeoutMs, Swin
                 }
             }
 
-            if (small.update(error) || large.update(error)) break;
-            if (o.handoffRange > 0 && std::fabs(error) < o.handoffRange) { earlyExit = true; break; }
-            if (stalled(pros::millis() - start, error, ang.largeError)) break;
+            lastError = error;
+            if (small.update(error)) { why = MotionExit::SETTLED; break; }
+            if (large.update(error)) { why = MotionExit::SETTLED_LOOSE; break; }
+            if (o.handoffRange > 0 && std::fabs(error) < o.handoffRange) { earlyExit = true; why = MotionExit::HANDOFF; break; }
+            if (stalled(pros::millis() - start, error, ang.largeError)) { why = MotionExit::STALLED; break; }
+            if (headingLost()) { why = MotionExit::HEADING_LOST; break; }
 
             double out = angularPID.update(error, dt);
             out = clamp(out, -o.speedCap, o.speedCap);
-            out = slew(out, prevOut, ang.slew, dt);
+            out = applySlew(out, prevOut, ang, dt);
 
             // Same static-friction floor as turnToAngle, same reason for
             // keeping it out of the settle band and for not fighting braking.
@@ -156,9 +177,12 @@ void Chassis::swingToAngle(double theta, Pivot pivotSide, double timeoutMs, Swin
             prevOut = out;
 
             if (driven) driven->move_voltage((int)(clamp(out * drivenSign, -100.0, 100.0) * 120.0));
-            pros::Task::delay_until(&wake, CONTROL_PERIOD_MS);
+            waitForOdom(odomSeq);
         }
-        endMotion(earlyExit && o.speedFloor > 0);
+        if (cancelled()) why = MotionExit::CANCELLED;
+        char target[48];
+        snprintf(target, sizeof(target), "%.1f, pivot %s", theta, pivotSide == Pivot::LEFT ? "L" : "R");
+        finishMotion("swingToAngle", target, why, start, timeoutMs, lastError, "deg", earlyExit && o.speedFloor > 0);
         if (locked) locked->set_brake_mode_all(lockedPrevMode);
     });
 }
@@ -175,9 +199,11 @@ void Chassis::driveToPoint(double x, double y, double timeoutMs, DriveToPointOpt
         ExitCondition small(lat.smallError, lat.smallErrorTimeout);
         ExitCondition large(lat.largeError, lat.largeErrorTimeout);
 
-        uint32_t wake = pros::millis();
-        const uint32_t start = wake;
-        uint32_t lastMs = wake;
+        const uint32_t start = pros::millis();
+        uint32_t odomSeq = odom.getUpdateCount();
+        uint32_t lastStamp = odom.sample().stampMs;
+        MotionExit why = MotionExit::TIMEOUT;
+        double lastError = 0.0;
         Pose lastPose = odom.getPose();
         double prevLateral = 0.0, prevAngular = 0.0;
         double maxSpeed = o.speedCap;
@@ -185,8 +211,10 @@ void Chassis::driveToPoint(double x, double y, double timeoutMs, DriveToPointOpt
         bool close = false, earlyExit = false;
 
         while (!cancelled() && pros::millis() - start < (uint32_t)timeoutMs) {
-            const double dt = stepDt(lastMs);
-            const Pose pose = odom.getPose();
+            const OdomSample smp = odom.sample();
+            const double dt = stepDt(lastStamp, smp.stampMs);
+            const Pose pose = smp.pose;
+            odomSeq = smp.seq;      // waitForOdom() below waits for a pose newer than this one
 
             distTravelled.store(distTravelled.load() + pose.distanceTo(lastPose));
             lastPose = pose;
@@ -212,11 +240,20 @@ void Chassis::driveToPoint(double x, double y, double timeoutMs, DriveToPointOpt
             // target behind the robot projects negative on its own.
             const double lateralError = d * std::cos(toRad(normalizeAngle(pose.angleTo(x, y) - pose.theta)));
 
+            lastError = lateralError;
             if (close && d < lat.largeError * 1.5) {
-                if (small.update(lateralError) || large.update(lateralError)) break;
+                if (small.update(lateralError)) { why = MotionExit::SETTLED; break; }
+                if (large.update(lateralError)) { why = MotionExit::SETTLED_LOOSE; break; }
+            } else {
+                // The dwell has to be continuous. Without this a robot that
+                // dipped inside the window, left, and came back was credited
+                // with the time since its FIRST entry and exited on arrival.
+                small.reset();
+                large.reset();
             }
-            if (o.handoffRange > 0 && d < o.handoffRange) { earlyExit = true; break; }
-            if (stalled(pros::millis() - start, d, lat.largeError)) break;
+            if (o.handoffRange > 0 && d < o.handoffRange) { earlyExit = true; why = MotionExit::HANDOFF; break; }
+            if (stalled(pros::millis() - start, d, lat.largeError)) { why = MotionExit::STALLED; break; }
+            if (headingLost()) { why = MotionExit::HEADING_LOST; break; }
 
             double lateralRaw = lateralPID.update(lateralError, dt);
             double angularOut = angularPID.update(angularError, dt);
@@ -226,19 +263,29 @@ void Chassis::driveToPoint(double x, double y, double timeoutMs, DriveToPointOpt
 
             if (!close) lateralRaw = o.reverse ? std::min(lateralRaw, 0.0) : std::max(lateralRaw, 0.0);
 
-            if ((!close || o.handoffRange > 0) && std::fabs(lateralRaw) < o.speedFloor) {
-                lateralRaw = o.speedFloor * (o.reverse ? -1.0 : 1.0);
+            // The floor keeps a chained move rolling TOWARD the target. Once
+            // close, if the target is no longer ahead along the direction of
+            // travel the robot has passed it - flooring there pushed it further
+            // away while the PID pulled it back. Past the target the PID is
+            // left alone to bring it home.
+            const double travelSign = o.reverse ? -1.0 : 1.0;
+            const bool targetAhead = lateralError * travelSign > 0.0;
+            if ((!close || (o.handoffRange > 0 && targetAhead)) && std::fabs(lateralRaw) < o.speedFloor) {
+                lateralRaw = o.speedFloor * travelSign;
             }
 
-            const double lateralOut = slew(lateralRaw, prevLateral, lat.slew, dt);
-            angularOut = slew(angularOut, prevAngular, ang.slew, dt);
+            const double lateralOut = applySlew(lateralRaw, prevLateral, lat, dt);
+            angularOut = applySlew(angularOut, prevAngular, ang, dt);
             prevLateral = lateralOut;
             prevAngular = angularOut;
 
             applyOutput(lateralOut, angularOut, maxSpeed, turnCapFor(lateralOut, lateralRaw, close ? CLOSE_TURN_CAP : maxSpeed));
-            pros::Task::delay_until(&wake, CONTROL_PERIOD_MS);
+            waitForOdom(odomSeq);
         }
-        endMotion(earlyExit && o.speedFloor > 0);
+        if (cancelled()) why = MotionExit::CANCELLED;
+        char target[48];
+        snprintf(target, sizeof(target), "%.1f, %.1f%s", x, y, o.reverse ? ", rev" : "");
+        finishMotion("driveToPoint", target, why, start, timeoutMs, lastError, "in", earlyExit && o.speedFloor > 0);
     });
 }
 
@@ -259,9 +306,11 @@ void Chassis::driveToPose(double x, double y, double theta, double timeoutMs, Dr
         ExitCondition small(lat.smallError, lat.smallErrorTimeout);
         ExitCondition large(lat.largeError, lat.largeErrorTimeout);
 
-        uint32_t wake = pros::millis();
-        const uint32_t start = wake;
-        uint32_t lastMs = wake;
+        const uint32_t start = pros::millis();
+        uint32_t odomSeq = odom.getUpdateCount();
+        uint32_t lastStamp = odom.sample().stampMs;
+        MotionExit why = MotionExit::TIMEOUT;
+        double lastError = 0.0;
         Pose lastPose = odom.getPose();
         double prevLateral = 0.0, prevAngular = 0.0;
         double maxSpeed = o.speedCap;
@@ -275,8 +324,10 @@ void Chassis::driveToPose(double x, double y, double theta, double timeoutMs, Dr
         const double tRad = toRad(travelTheta);
 
         while (!cancelled() && pros::millis() - start < (uint32_t)timeoutMs) {
-            const double dt = stepDt(lastMs);
-            const Pose pose = odom.getPose();
+            const OdomSample smp = odom.sample();
+            const double dt = stepDt(lastStamp, smp.stampMs);
+            const Pose pose = smp.pose;
+            odomSeq = smp.seq;      // waitForOdom() below waits for a pose newer than this one
 
             distTravelled.store(distTravelled.load() + pose.distanceTo(lastPose));
             lastPose = pose;
@@ -310,9 +361,14 @@ void Chassis::driveToPose(double x, double y, double theta, double timeoutMs, Dr
             const double lateralError = pose.distanceTo(cx, cy)
                                       * std::cos(toRad(normalizeAngle(pose.angleTo(cx, cy) - pose.theta)));
 
-            if (close && (small.update(lateralError) || large.update(lateralError))) break;
-            if (o.handoffRange > 0 && d < o.handoffRange) { earlyExit = true; break; }
-            if (stalled(pros::millis() - start, d, lat.largeError)) break;
+            lastError = lateralError;
+            if (close) {
+                if (small.update(lateralError)) { why = MotionExit::SETTLED; break; }
+                if (large.update(lateralError)) { why = MotionExit::SETTLED_LOOSE; break; }
+            }
+            if (o.handoffRange > 0 && d < o.handoffRange) { earlyExit = true; why = MotionExit::HANDOFF; break; }
+            if (stalled(pros::millis() - start, d, lat.largeError)) { why = MotionExit::STALLED; break; }
+            if (headingLost()) { why = MotionExit::HEADING_LOST; break; }
 
             double lateralRaw = lateralPID.update(lateralError, dt);
             double angularOut = angularPID.update(angularError, dt);
@@ -332,12 +388,19 @@ void Chassis::driveToPose(double x, double y, double theta, double timeoutMs, Dr
                 lateralRaw = o.reverse ? std::min(lateralRaw, 0.0) : std::max(lateralRaw, 0.0);
             }
 
-            if ((!close || o.handoffRange > 0) && std::fabs(lateralRaw) < o.speedFloor) {
-                lateralRaw = o.speedFloor * (o.reverse ? -1.0 : 1.0);
+            // The floor keeps a chained move rolling TOWARD the target. Once
+            // close, if the target is no longer ahead along the direction of
+            // travel the robot has passed it - flooring there pushed it further
+            // away while the PID pulled it back. Past the target the PID is
+            // left alone to bring it home.
+            const double travelSign = o.reverse ? -1.0 : 1.0;
+            const bool targetAhead = lateralError * travelSign > 0.0;
+            if ((!close || (o.handoffRange > 0 && targetAhead)) && std::fabs(lateralRaw) < o.speedFloor) {
+                lateralRaw = o.speedFloor * travelSign;
             }
 
-            const double lateralOut = slew(lateralRaw, prevLateral, lat.slew, dt);
-            angularOut = slew(angularOut, prevAngular, ang.slew, dt);
+            const double lateralOut = applySlew(lateralRaw, prevLateral, lat, dt);
+            angularOut = applySlew(angularOut, prevAngular, ang, dt);
             prevLateral = lateralOut;
             prevAngular = angularOut;
 
@@ -345,9 +408,12 @@ void Chassis::driveToPose(double x, double y, double theta, double timeoutMs, Dr
             // turn term: the cap only bites during drive ramp-up (see
             // turnCapFor); otherwise the desaturation shares power fairly.
             applyOutput(lateralOut, angularOut, maxSpeed, turnCapFor(lateralOut, lateralRaw, maxSpeed));
-            pros::Task::delay_until(&wake, CONTROL_PERIOD_MS);
+            waitForOdom(odomSeq);
         }
-        endMotion(earlyExit && o.speedFloor > 0);
+        if (cancelled()) why = MotionExit::CANCELLED;
+        char target[48];
+        snprintf(target, sizeof(target), "%.1f, %.1f, %.1f%s", x, y, theta, o.reverse ? ", rev" : "");
+        finishMotion("driveToPose", target, why, start, timeoutMs, lastError, "in", earlyExit && o.speedFloor > 0);
     });
 }
 
@@ -371,16 +437,20 @@ void Chassis::driveDistance(double distance, double timeoutMs, DriveDistanceOpti
         const double heading = std::isfinite(o.holdAngle) ? o.holdAngle : startPose.theta;
         const double hr = toRad(heading);
 
-        uint32_t wake = pros::millis();
-        const uint32_t start = wake;
-        uint32_t lastMs = wake;
+        const uint32_t start = pros::millis();
+        uint32_t odomSeq = odom.getUpdateCount();
+        uint32_t lastStamp = odom.sample().stampMs;
+        MotionExit why = MotionExit::TIMEOUT;
+        double lastError = 0.0;
         Pose lastPose = startPose;
         double prevLateral = 0.0, prevAngular = 0.0;
         bool earlyExit = false;
 
         while (!cancelled() && pros::millis() - start < (uint32_t)timeoutMs) {
-            const double dt = stepDt(lastMs);
-            const Pose pose = odom.getPose();
+            const OdomSample smp = odom.sample();
+            const double dt = stepDt(lastStamp, smp.stampMs);
+            const Pose pose = smp.pose;
+            odomSeq = smp.seq;      // waitForOdom() below waits for a pose newer than this one
 
             distTravelled.store(distTravelled.load() + pose.distanceTo(lastPose));
             lastPose = pose;
@@ -390,9 +460,12 @@ void Chassis::driveDistance(double distance, double timeoutMs, DriveDistanceOpti
             const double error = distance - traveled;
             const double angularError = pose.headingError(heading);
 
-            if (small.update(error) || large.update(error)) break;
-            if (o.handoffRange > 0 && std::fabs(error) < o.handoffRange) { earlyExit = true; break; }
-            if (stalled(pros::millis() - start, error, lat.largeError)) break;
+            lastError = error;
+            if (small.update(error)) { why = MotionExit::SETTLED; break; }
+            if (large.update(error)) { why = MotionExit::SETTLED_LOOSE; break; }
+            if (o.handoffRange > 0 && std::fabs(error) < o.handoffRange) { earlyExit = true; why = MotionExit::HANDOFF; break; }
+            if (stalled(pros::millis() - start, error, lat.largeError)) { why = MotionExit::STALLED; break; }
+            if (headingLost()) { why = MotionExit::HEADING_LOST; break; }
 
             double lateralRaw = clamp(lateralPID.update(error, dt), -o.speedCap, o.speedCap);
             double angularOut = clamp(angularPID.update(angularError, dt), -o.speedCap, o.speedCap);
@@ -401,16 +474,19 @@ void Chassis::driveDistance(double distance, double timeoutMs, DriveDistanceOpti
                 lateralRaw = o.speedFloor * sign(error);
             }
 
-            const double lateralOut = slew(lateralRaw, prevLateral, lat.slew, dt);
-            angularOut = slew(angularOut, prevAngular, ang.slew, dt);
+            const double lateralOut = applySlew(lateralRaw, prevLateral, lat, dt);
+            angularOut = applySlew(angularOut, prevAngular, ang, dt);
             prevLateral = lateralOut;
             prevAngular = angularOut;
 
             // Small floor: as the drive term decays to zero at the end, an
             // unbounded heading term would pivot the robot right as it settles.
             applyOutput(lateralOut, angularOut, o.speedCap, turnCapFor(lateralOut, lateralRaw, 10.0));
-            pros::Task::delay_until(&wake, CONTROL_PERIOD_MS);
+            waitForOdom(odomSeq);
         }
-        endMotion(earlyExit && o.speedFloor > 0);
+        if (cancelled()) why = MotionExit::CANCELLED;
+        char target[48];
+        snprintf(target, sizeof(target), "%.1f", distance);
+        finishMotion("driveDistance", target, why, start, timeoutMs, lastError, "in", earlyExit && o.speedFloor > 0);
     });
 }

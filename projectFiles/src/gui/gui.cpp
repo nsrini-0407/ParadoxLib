@@ -235,11 +235,15 @@ static void telemetry_timer_cb(lv_timer_t*) {
         char lift_text[24];
         if (std::isfinite(pose.lift)) snprintf(lift_text, sizeof(lift_text), "%.0f cdeg", pose.lift);
         else                          snprintf(lift_text, sizeof(lift_text), "DISCONNECTED");
-        char odom_text[112];
+        // First line is odometry health: heading source, IMU dropouts (g),
+        // IMU re-zeroes (f) and motions that timed out (t). Red = a fault.
+        char odom_text[160];
         snprintf(odom_text, sizeof(odom_text),
-                 "ODOM\nX: %.2f in\nY: %.2f in\nH: %.2f deg\nLift: %s",
+                 "HDG %s g%u f%u t%u\nX: %.2f in\nY: %.2f in\nH: %.2f deg\nLift: %s",
+                 pose.headingSource, pose.imuGaps, pose.imuFixes, pose.timeouts,
                  pose.x, pose.y, pose.heading, lift_text);
         lv_label_set_text(lbl_odom, odom_text);
+        lv_obj_set_style_text_color(lbl_odom, pose.fault ? lv_color_hex(0xff3b30) : lv_color_white(), 0);
     }
 
     // once the field/competition switch flips out of disabled the FIRST
