@@ -52,7 +52,8 @@ pros::Rotation leftRotation(15);
 pros::Rotation rightRotation(14);
 pros::Rotation backRotation(19);
 pros::Rotation liftRotation(16);
-pros::Optical optical(7);
+pros::Optical rightOptical(7);
+pros::Optical leftOptical (10);
 pros::Distance clampDistance(11);
 
 IMU imu(21);
@@ -67,7 +68,7 @@ double currRoll = 0;
 double currPitch = 0;
 bool correction = false;
 std::string color; 
-double redHue = 20;
+double redHue = 10;
 double blueHue = 210;
 bool runTip = true;
 double liftVelocity = 0;
@@ -177,27 +178,28 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
     void autoRoller(std::string team) {
         while (true) {
             if (!driverInControl()) { pros::delay(20); continue; }
-            if (master.get_digital(DIGITAL_B)) {
                 if (team == "Red") {
-                    if (std::abs(optical.get_hue() - redHue) > 20) {
-                        roller.move_voltage(10500);
-                    } else {
-                        roller.brake();
-                    }             
+                    while (master.get_digital(DIGITAL_B) && !((std::abs(rightOptical.get_hue() - redHue) <= 20) || (std::abs(leftOptical.get_hue() - redHue) <= 20))) {
+                        roller.move_voltage(5750);
+                        pros::delay(5);
+                    }       
+                    roller.brake();   
                 } else if (team == "Blue") {
-                    if (std::abs(optical.get_hue() - blueHue) > 20) {
-                        roller.move_voltage(10500);
-                    } else {
-                        roller.brake();
-                    } 
+                    while (master.get_digital(DIGITAL_B) && !((std::abs(rightOptical.get_hue() - blueHue) <= 20) || (std::abs(leftOptical.get_hue() - blueHue) <= 20))) {
+                        roller.move_voltage(5750);
+                        pros::delay(5);
+                    }
+                    roller.brake();
                 }
+                if (master.get_digital(DIGITAL_DOWN)) {
+                    roller.move_voltage(8000);
+                } else {
+                    roller.brake();
+                }
+                pros::delay(5);
             }
-            else {
-                roller.brake();
-            }
-            pros::delay(10);
         }
-    }
+
     // Distance sensor resets live in the library now: chassis.resetFromWall(),
     // chassis.learnWall(). See docs/DistanceSensors.md.
 
@@ -206,4 +208,46 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
         printf("[walls] side-front %.2f   side-rear %.2f   back %.2f   (nan = not reading)\n",
                chassis.readWallSensor(sideFrontWall), chassis.readWallSensor(sideRearWall),
                chassis.readWallSensor(backWall));
+    }
+
+    void beginSkills() {
+        rightRoller.move(127);
+        liftMotors.move_voltage(9000);
+        pros::delay(350);
+        roller.brake();
+        pros::delay(50);
+        liftMotors.brake();
+        chassis.driveToPoint(0, -11.5, 650, {.reverse = true, .driveTune = {.smallError = 0.5,  .smallErrorTimeout = 250,  .largeError = 1, .largeErrorTimeout = 525}, .background = true});
+        chassis.waitForMotion();
+        chassis.turnToAngle(-90, 800, {.turnTune = {.kP = 6.675}});
+        chassis.driveToPoint(-11.5, -13.5, 775, {.speedCap = 80});
+        liftMotors.move_voltage(-9000);
+        pros::delay(450);
+        liftMotors.brake();
+        claw.move_voltage(-12000);
+        pros::delay(50);
+        chassis.driveToPoint(-1.5, -12.5, 600, {.reverse = true, .driveTune = {.kP = 29}, .background = true});
+        liftMotors.move_voltage(-12000);
+        pros::delay(80);
+        liftMotors.brake();
+        chassis.waitForMotion();
+        claw.move_voltage(12000);
+        chassis.turnToAngle(-35, 575, {.turnTune = {.kP = 6.675}});
+        chassis.driveToPoint(-11.05, -3, 850);
+            // ,{.speedFloor = 15, .handoffRange = 0.5,.driveTune = {.kD = 9}});
+        chassis.swingToAngle(1, Pivot::RIGHT, 775);
+        chassis.turnToAngle(-45, 500, {.turnTune = {.kP = 10}});
+        chassis.driveToPoint(-2.5, -11, 750, {.reverse = true, .background = true});
+        liftMotors.move_voltage(10000);
+        pros::delay(750);
+        liftMotors.brake();
+        chassis.waitForMotion();
+        chassis.turnToAngle(-90, 575, {.turnTune = {.kP = 8.35}});
+        chassis.driveToPoint(-11.5, -13, 775, {.speedCap = 80});
+        liftMotors.move_voltage(-6000);
+        pros::delay(400);
+        claw.move_voltage(-12000);
+        pros::delay(200);
+        claw.brake();
+        liftMotors.brake();
     }
