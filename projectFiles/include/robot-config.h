@@ -54,13 +54,8 @@ extern std::string color;
 extern double redHue;
 extern double blueHue;
 extern double liftVelocity;
+extern bool runTip;
 
-extern void moveLift(double targetLevel);
-extern void liftControl();
-extern void autoRoller(std::string team);
-extern void printWallReadings();
-extern void beginSkills();
-extern void flipperControl();
 
 
 extern int autonselector;

@@ -148,26 +148,18 @@ void Odom::update() {
     double dThetaDeg = 0.0;
     if (std::isfinite(imuRot)) {
         if (!havePrevRotation) { prevRotation = imuRot; havePrevRotation = true; }
-        double step = imuRot - prevRotation;
+        // Whenever the IMU reads, its reading is the heading - including the
+        // first reading after a dropout, which carries all the rotation the
+        // robot did while the IMU was unreadable.
+        const double step = imuRot - prevRotation;
 
-        if (imuWasBad || std::fabs(step) > maxHeadingStep) {
-            // Its zero no longer lines up with the heading we carried. Slide
-            // the zero so it reads the carried heading, and take this one
-            // cycle's rotation from the wheels if they are trusted.
-            imuReanchors++;
-            step = trustWheels ? wheelStep : 0.0;
-            const double carried = prevRotation + step;
-            s.imu->shiftRotation(carried - imuRot);
-            prevRotation = carried;
-        } else {
-            if (wheelStepOk && std::fabs(step) > AGREE_MIN_STEP) {
-                // Healthy IMU and a real turn: score whether the wheels agree.
-                const double ratio = wheelStep / step;
-                const double agrees = (ratio > AGREE_RATIO_MIN && ratio < AGREE_RATIO_MAX) ? 1.0 : 0.0;
-                wheelAgreement = lowPass(wheelAgreement, agrees, 0.98);
-            }
-            prevRotation = imuRot;
+        if (!imuWasBad && wheelStepOk && std::fabs(step) > AGREE_MIN_STEP) {
+            // Healthy IMU and a real turn: score whether the wheels agree.
+            const double ratio = wheelStep / step;
+            const double agrees = (ratio > AGREE_RATIO_MIN && ratio < AGREE_RATIO_MAX) ? 1.0 : 0.0;
+            wheelAgreement = lowPass(wheelAgreement, agrees, 0.98);
         }
+        prevRotation = imuRot;
 
         dThetaDeg = step;
         headingFromImu = true;

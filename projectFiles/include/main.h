@@ -77,6 +77,7 @@ void opcontrol(void);
 #include "81yOdom/81yOdom.hpp"
 #include "gui/gui.hpp"
 #include "robot-config.h"
+#include "subsystems.h"
 //#include <iostream>
 #endif
 

@@ -34,13 +34,11 @@ void initialize() {
 	gui::setLogoImage(&logo);
 	gui::setOdomDebugProvider(get_odom_debug_data);
 	gui::setAutonRoutines({
-        {"safeAuto",   [](){ closeSafe(chassis); }},
-        {"doubleWall",  [](){ closeDoubleWall(chassis); }},
-		{"skills", [](){ skillsAuton(chassis); }},
+		{"testing", [](){ testing(chassis); }},
     });
 	gui::init();
 	
-
+	imu.setScalar(1.03);
 	if (!chassis.calibrate()) {
 			printf("[robot] IMU FAILED to calibrate - check port 21 / reseat the sensor\n");
 			master.rumble("---");
@@ -61,7 +59,6 @@ void initialize() {
 		color = "Blue";
 		chassis.setBrakeMode(pros::MotorBrake::hold);
 		claw.set_brake_mode(pros::MotorBrake::hold);
-		chassis.setPose(0,0,0);
 	}
 
 void disabled() {}
@@ -69,12 +66,7 @@ void competition_initialize() {}
 	
 
 void autonomous() {
-	//gui::forceSelectAuton("doubleWall");
-
-	// opcontrol() switches the drive to COAST, and it runs whenever the robot
-	// is powered on without field control attached. Without this the routine
-	// ran on COAST or HOLD depending on what happened to run before it, and
-	// every motion ended in a different place.
+	gui::forceSelectAuton("testing");
 	chassis.setBrakeMode(pros::MotorBrake::hold);
 
 	chassis.resetMotionStats();
@@ -94,13 +86,16 @@ void opcontrol() {
 	// the robot goes disabled -> driver, and each entry used to start another
 	// pair of these on top of the old ones (PROS only deletes the opcontrol
 	// task itself). They stand down on their own outside driver control.
-	static bool driverTasksStarted = false;
-	if (!driverTasksStarted) {
-		driverTasksStarted = true;
-		pros::Task liftTask(liftControl);
-		pros::Task rollTask([]{autoRoller(color);});
-	}
-
+	// static bool driverTasksStarted = false;
+	// if (!driverTasksStarted) {
+	// 	driverTasksStarted = true;
+	// 	pros::Task liftTask(liftControl);
+	// 	pros::Task rollTask([]{autoRoller(color);});
+	// }
+	pros::Task liftTask(liftControl);
+	pros::Task rollTask([]{autoRoller(color);});
+	pros::Task clawTask(clawControl);
+	claw.set_brake_mode(pros::MotorBrake::hold);
 	while (true) {
 
 		//arcade driving 
@@ -118,33 +113,13 @@ void opcontrol() {
 			       chassis.getOdom().isHeadingFromImu() ? "" : "   [heading from WHEELS - IMU down]");
 		}
 
-		
-		if (master.get_digital_new_press(DIGITAL_R1)) {
-			if (!CT1) {
-				claw.move_voltage(12000);
-				CT1 = true;
-				CT2 = false;
-			} else if (CT1) {
-				claw.move_voltage(4000);
-				CT1 = false;
-				CT2 = false;
-			}
-		}
-		if (master.get_digital_new_press(DIGITAL_R2)) {
-			if (!CT2) {
-				claw.move_voltage(-12000);
-				CT2 = true;
-				CT1 = false;
-			} else if (CT2) {
-				claw.move_voltage(4000);
-				CT2 = false;
-				CT1 = false;
-			}
-		}
 
-		if (gui::getSelectedAutonName() == "Skills" && master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_X)) {
-			
-		}
+		//1.01033 - imu scalar s 
+		if (master.get_digital_new_press(DIGITAL_LEFT))  chassis.checkWheelDirections(master);
+		if (master.get_digital_new_press(DIGITAL_RIGHT)) chassis.measureWheelDiameter(master);
+		if (master.get_digital_new_press(DIGITAL_Y))     chassis.measureImuScalar(master);
+		if (master.get_digital_new_press(DIGITAL_X))     chassis.measureTrackingOffsets(master);
+
 		pros::delay(20);
 	}
 }
