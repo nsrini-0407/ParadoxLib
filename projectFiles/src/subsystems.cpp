@@ -97,6 +97,7 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
 
     void clawControl() { 
         while (true) {
+            if (!driverInControl()) { pros::delay(20); continue; }
             if (master.get_digital_new_press(DIGITAL_R1)) {
                 if (!CT1) {
                     claw.move_voltage(12000);

@@ -78,8 +78,8 @@ ControllerSettings lateralSettings {
 ControllerSettings angularSettings {
     .kP = 3.75,  .kI = 0,  .kD = 0.265,
     .windupRange       = 0,
-    .smallError        = 0,   .smallErrorTimeout = 0,
-    .largeError        = 0,   .largeErrorTimeout = 0,
+    .smallError        = 1.0, .smallErrorTimeout = 150,
+    .largeError        = 3.0, .largeErrorTimeout = 500,
     .slew              = 450,
     .brakeSlew         = 0, 
     .dFilter           = 0,

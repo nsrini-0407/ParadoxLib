@@ -38,9 +38,12 @@ void initialize() {
     });
 	gui::init();
 	
-	imu.setScalar(1.03);
+	// Set to 1.0 (unscaled) while diagnosing/measuring the IMU so odom heading
+	// matches RAW IMU 1:1. After running the 5-turn test (Button Y in driver),
+	// replace 1.0 with the printed scalar (previous note was 1.01033, not 1.03).
+	imu.setScalar(1.0);
 	if (!chassis.calibrate()) {
-			printf("[robot] IMU FAILED to calibrate - check port 21 / reseat the sensor\n");
+			printf("[robot] IMU FAILED to calibrate - check port 14 / reseat the sensor\n");
 			master.rumble("---");
 		} else if (imu.isDrifting()) {
 			// Calibrated while the robot was moving: the heading will creep all
@@ -48,6 +51,8 @@ void initialize() {
 			printf("[robot] IMU is DRIFTING (%+.2f deg/s) - hold the robot still and restart the program\n", imu.getDriftRate());
 			master.rumble("-.-.-.");
 		} else {
+			printf("[robot] IMU ready | drift=%+.3f deg/s | pitch=%+.1f deg  roll=%+.1f deg | scalar=%.5f\n",
+			       imu.getDriftRate(), imu.raw().get_pitch(), imu.raw().get_roll(), imu.getScalar());
 			master.rumble(".");   // calibrated and steady: ready
 		}
 		chassis.setPose(0, 0, 0); //CHANGE
@@ -86,15 +91,13 @@ void opcontrol() {
 	// the robot goes disabled -> driver, and each entry used to start another
 	// pair of these on top of the old ones (PROS only deletes the opcontrol
 	// task itself). They stand down on their own outside driver control.
-	// static bool driverTasksStarted = false;
-	// if (!driverTasksStarted) {
-	// 	driverTasksStarted = true;
-	// 	pros::Task liftTask(liftControl);
-	// 	pros::Task rollTask([]{autoRoller(color);});
-	// }
-	pros::Task liftTask(liftControl);
-	pros::Task rollTask([]{autoRoller(color);});
-	pros::Task clawTask(clawControl);
+	static bool driverTasksStarted = false;
+	if (!driverTasksStarted) {
+		driverTasksStarted = true;
+		pros::Task liftTask(liftControl);
+		pros::Task rollTask([]{autoRoller(color);});
+		pros::Task clawTask(clawControl);
+	}
 	claw.set_brake_mode(pros::MotorBrake::hold);
 	while (true) {
 
@@ -103,7 +106,7 @@ void opcontrol() {
 		const double turn     = master.get_analog(ANALOG_RIGHT_X) * (100.0 / 127.0);
 		chassis.arcade(throttle, turn);
 
-		if (pros::millis() - lastPrint >= 500) {
+		if (pros::millis() - lastPrint >= 1000) {
 			lastPrint = pros::millis();
 			const Pose p = chassis.getPose();
 			printf("pose  x=%7.2f  y=%7.2f  th=%7.2f   v=%5.1f in/s  w=%6.1f deg/s  rejected=%lu%s\n",
@@ -111,6 +114,8 @@ void opcontrol() {
 			       chassis.getOdom().getLinearVelocity(), chassis.getOdom().getAngularVelocity(),
 			       (unsigned long)chassis.getOdom().getRejectedSamples(),
 			       chassis.getOdom().isHeadingFromImu() ? "" : "   [heading from WHEELS - IMU down]");
+			printf("RAW imu = %+.2f deg   pitch = %+.1f   roll = %+.1f\n",
+			       imu.raw().get_rotation(), imu.raw().get_pitch(), imu.raw().get_roll());
 		}
 
 

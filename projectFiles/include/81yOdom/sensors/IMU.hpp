@@ -55,6 +55,7 @@ class IMU {
                 if (drifting && attempt < maxAttempts) continue;   // moved during calibration: redo it
 
                 imu.tare_rotation();
+                pros::delay(20);   // let smart-port tare packet apply before callers sample raw rotation
                 offset = 0.0;
                 calibrated = true;
                 return true;

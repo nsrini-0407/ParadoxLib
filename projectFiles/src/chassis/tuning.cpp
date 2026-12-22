@@ -1,5 +1,6 @@
 #include "81yOdom/chassis/Chassis.hpp"
 #include "81yOdom/utils/math.hpp"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -169,30 +170,148 @@ void Chassis::measureTrackingOffsets(pros::Controller& c, double degrees) {
     c.set_text(0, 0, "Offsets done   ");
 }
 
-//  4. IMU scalar 
+//  4. IMU scalar (supports BOTH hand-turned and joystick-driven tests + return-to-zero check)
 
 void Chassis::measureImuScalar(pros::Controller& c, int turns) {
-    banner("MEASURE IMU SCALAR");
+    banner("MEASURE IMU SCALAR (HAND OR DRIVEN)");
     const OdomSensors& s = odom.sensors();
     if (!s.imu) { printf("  No IMU configured.\n"); return; }
 
-    char msg[200];
-    snprintf(msg, sizeof(msg),
-             "Put a flat side of the robot against a straight edge. Press A, then rotate the robot exactly %d FULL turns "
-             "and put the SAME side back against the edge. Press A.", turns);
-    waitForA(c, msg);
-    const double r0 = s.imu->getRotation();
-    waitForA(c, "Back against the edge? Press A.");
-    pros::delay(300);
-    const double reported = std::fabs(s.imu->getRotation() - r0);
-
-    if (reported < 90.0) { printf("  Only %.1f deg reported - aborting.\n", reported); return; }
     const double actual = 360.0 * turns;
-    const double scalar = actual / reported * s.imu->getScalar();
-    printf("  IMU reported %.2f deg for %.0f actual  ->  scalar %.5f  (drift %+.3f deg per turn)\n",
-           reported, actual, scalar, (reported - actual) / turns);
-    printf("  Apply with:  imu.setScalar(%.5f);   (before chassis.calibrate())\n", scalar);
-    c.set_text(0, 0, "Scalar done    ");
+    char msg[240];
+    snprintf(msg, sizeof(msg),
+             "Keep robot FLAT on tiles. Put a flat side flush against a straight edge.\n"
+             "Press A to zero, then rotate %d FULL turns (%.0f deg) BY HAND or WITH JOYSTICKS,\n"
+             "put the SAME side flush against the edge, and press A again.",
+             turns, actual);
+    tank(0, 0);
+    waitForA(c, msg);
+    pros::delay(250);   // let any button-press shake settle before taking baseline
+
+    const double raw0 = s.imu->raw().get_rotation();
+    if (!std::isfinite(raw0) || raw0 == PROS_ERR_F) {
+        printf("  IMU unreadable right now - check port/cable.\n");
+        return;
+    }
+
+    auto spinLoop = [&](bool allowSkipWithB, double& peakRate, double& maxTilt, uint32_t& faults) -> bool {
+        peakRate = 0.0;
+        maxTilt  = 0.0;
+        faults   = 0;
+        double prevRaw   = s.imu->raw().get_rotation();
+        uint32_t prevMs  = pros::millis();
+        uint32_t lastLcd = 0;
+
+        while (true) {
+            if (c.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_A)) {
+                tank(0, 0);
+                c.rumble(".");
+                return true;
+            }
+            if (allowSkipWithB && c.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_B)) {
+                tank(0, 0);
+                return false;
+            }
+
+            // Allow driving with sticks OR spinning freely by hand (0 mV = pure coast).
+            const double thr = c.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y)  * (100.0 / 127.0);
+            const double trn = c.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X) * (100.0 / 127.0);
+            if (std::fabs(thr) > 6.0 || std::fabs(trn) > 6.0) arcade(thr, trn);
+            else                                               tank(0, 0);
+
+            const uint32_t now = pros::millis();
+            const double raw = s.imu->raw().get_rotation();
+            if (!std::isfinite(raw) || raw == PROS_ERR_F) {
+                faults++;
+            } else {
+                const double dt = (now - prevMs) / 1000.0;
+                if (dt >= 0.05) {
+                    if (std::isfinite(prevRaw) && prevRaw != PROS_ERR_F) {
+                        peakRate = std::max(peakRate, std::fabs(raw - prevRaw) / dt);
+                    }
+                    prevRaw = raw;
+                    prevMs  = now;
+                }
+                const double pitch = s.imu->raw().get_pitch();
+                const double roll  = s.imu->raw().get_roll();
+                if (std::isfinite(pitch)) maxTilt = std::max(maxTilt, std::fabs(pitch));
+                if (std::isfinite(roll))  maxTilt = std::max(maxTilt, std::fabs(roll));
+
+                if (now - lastLcd >= 250) {
+                    lastLcd = now;
+                    char lcd[20];
+                    snprintf(lcd, sizeof(lcd), "Raw:%+7.1f Aok", raw - raw0);
+                    c.set_text(0, 0, lcd);
+                }
+            }
+            pros::delay(10);
+        }
+    };
+
+    printf("  Spinning... (joysticks active; leave sticks centered to turn by hand). Press A when aligned & still.\n");
+    double peakRate1 = 0.0, maxTilt1 = 0.0;
+    uint32_t faults1 = 0;
+    spinLoop(false, peakRate1, maxTilt1, faults1);
+
+    pros::delay(400);   // let robot & IMU filter settle completely
+    const double raw1 = s.imu->raw().get_rotation();
+    const double rawDelta1 = raw1 - raw0;
+    const double absRaw1 = std::fabs(rawDelta1);
+
+    if (!std::isfinite(absRaw1) || absRaw1 < 90.0) {
+        printf("  Only %.1f raw deg reported - aborting.\n", rawDelta1);
+        return;
+    }
+
+    const double scalar = actual / absRaw1;
+    printf("\n  [Leg 1] RAW IMU delta : %+.2f deg  (expected %+.0f deg, diff %+.2f deg = %+.3f deg/turn)\n",
+           rawDelta1, sign(rawDelta1) * actual, absRaw1 - actual, (absRaw1 - actual) / turns);
+    printf("          Peak rate     : %.0f deg/s   |   Max tilt : %.1f deg   |   Dropouts : %lu\n",
+           peakRate1, maxTilt1, (unsigned long)faults1);
+    if (maxTilt1 > 8.0) {
+        printf("          WARNING: robot tilted %.1f deg! Lifting/tilting makes the IMU under-read by cos(tilt).\n"
+               "                   Re-run sliding the robot FLAT on the floor tiles.\n", maxTilt1);
+    }
+    if (faults1 > 0) {
+        printf("          WARNING: IMU had %lu unreadable samples! Check cable / port 14.\n", (unsigned long)faults1);
+    }
+    if (scalar < 0.97 || scalar > 1.03) {
+        printf("          WARNING: implied scalar %.5f is %.1f%% off 1.0 (healthy V5 IMUs are within ~1.5%%).\n"
+               "                   Suspect vibration, loose/tilted mount, spinning too fast, or a bad sensor - NOT scalar.\n",
+               scalar, (scalar - 1.0) * 100.0);
+    }
+    printf("          Candidate scalar:  imu.setScalar(%.5f);   (before chassis.calibrate())\n", scalar);
+
+    printf("\n  [Optional Return-to-Zero Check]\n"
+           "  Spin %d FULL turns the OPPOSITE direction back to the SAME straight edge and press A\n"
+           "  (or press B on the controller to finish now).\n", turns);
+    double peakRate2 = 0.0, maxTilt2 = 0.0;
+    uint32_t faults2 = 0;
+    if (spinLoop(true, peakRate2, maxTilt2, faults2)) {
+        pros::delay(400);
+        const double raw2 = s.imu->raw().get_rotation();
+        const double rawDelta2 = raw2 - raw1;
+        const double residual  = raw2 - raw0;
+        const double avgRaw    = (absRaw1 + std::fabs(rawDelta2)) / 2.0;
+        const double avgScalar = actual / avgRaw;
+
+        printf("\n  [Leg 2] Reverse RAW delta    : %+.2f deg  (peak %.0f deg/s, max tilt %.1f deg, dropouts %lu)\n",
+               rawDelta2, peakRate2, maxTilt2, (unsigned long)faults2);
+        printf("          Return-to-zero error : %+.2f deg  (raw start %.2f -> end %.2f)\n",
+               residual, raw0, raw2);
+
+        if (std::fabs(residual) <= 3.5 && faults1 == 0 && faults2 == 0) {
+            printf("          DIAGNOSIS: Returned to ~0 deg! Sensor is repeatable; offset from %.0f is scalar.\n"
+                   "          -> Paste into initialize():  imu.setScalar(%.5f);\n",
+                   actual, avgScalar);
+        } else {
+            printf("          DIAGNOSIS: Did NOT return to 0 deg (%+.2f deg residual)!\n"
+                   "                     A single scalar CANNOT fix asymmetric/non-repeatable degree loss.\n"
+                   "                     Check IMU vibration isolation (rubber standoffs/foam), mount tightness, or swap IMU.\n",
+                   residual);
+        }
+    }
+    c.set_text(0, 0, "IMU test done  ");
 }
 
 //  5. Drive balance 
