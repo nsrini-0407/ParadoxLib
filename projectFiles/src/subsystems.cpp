@@ -47,7 +47,7 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
                 runTip = false;
                 correction = false;
             }
-            if ((currRoll > 10 || currRoll < -10 || currPitch > 10 || currPitch < -10) && runTip) {
+            if ((currPitch > 10 || currPitch < -10) && runTip) {
                 correction = true;
                 liftMotors.move_voltage(-12000);
                 pros::delay(600);
