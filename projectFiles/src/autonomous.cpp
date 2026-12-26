@@ -2,12 +2,10 @@
 #include "autonomous.hpp"
 #include "pros/device.hpp"
 #include "pros/rtos.hpp"
+#include "subsystems.h"
 #include <cstdio>
 
-
-//flip angles, xes, roller motor, swing turn sides
-
-void testing(Chassis& chassis) {
+void skillsAuton(Chassis& chassis) {
 	chassis.setPose(0, 0, 0);
 	claw.move(50);
 	roller.move_voltage(12000);

@@ -2,24 +2,24 @@
 #include "pros/adi.h"
 #include "pros/rtos.hpp"
 #include "pros/imu.hpp"
+#include "robot-config.h"
 
 #include <cmath>
 #include <algorithm>
 
-//Helper functions for autonomous routines
+//Helper functions for autonomous  + driver routines
 
-//This is a simplified PD loop for controlling the double reverse 4 bar to different level stages up and down 
-// for stacking, flipping toggles, etc. - PD helps with keeping movements balanced and precise
-void moveLift(double targetLevel) { //accepts the number of levels to move up/down as a parameter - sets the target position for the lift to move to
+//This is a simplified P loop for controlling the lift up and down to specfici rotational sensor readings
+void moveLift(double targetLevel) { //accepts the rotational sensor value as a parameter - sets the target position for the lift to move to
         const double kp = 5; //tuned kP constant
 		double error; 
 		double velocity;     
-        const double exitNet = 750; //degrees of error that we will accept as "close enough" to the target positionerror = targetLevel - liftRotation.get_position();
+        const double exitNet = 750; //degrees of error that we will accept as "close enough" to the target
         error = targetLevel - liftRotation.get_position();
 		//if the difference between the target position and the current position is less than the exitNet, we are close enough to the target position and can stop moving the lift
 			if (std::abs(error) < exitNet) {
 				liftMotors.brake();
-            //if this isn't the case, we move to the target using the PD loop to adjust velocity in real time based on the error 
+            //if this isn't the case, we move to the target using the P loop to adjust velocity in real time based on the error 
 			} else if (std::abs(error) > exitNet) {
 				while (std::abs(error) > exitNet) {
 					error = targetLevel - liftRotation.get_position();
@@ -37,6 +37,9 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
         return !pros::competition::is_autonomous() && !pros::competition::is_disabled();
     }
 
+
+    //liftControl + anti-tip --- Uses intertial sensor to check pitch/roll for tipping in any direction, if 
+    //not detected the lift is able to move normally using L1 + L2 with softstop max/min heights via rotational sensor
     void liftControl() { 
         while (true) {
             if (!driverInControl()) { pros::delay(20); continue; }
@@ -70,6 +73,8 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
         }
     }
 
+    //Automatic roller function that spins the roller until within a hue range of 20 of either blue/red (depending on alliance color)
+    //as well as one override button (down button) in case of sensor/program failure
     void autoRoller(std::string team) {
         while (true) {
             if (!driverInControl()) { pros::delay(20); continue; }
@@ -95,6 +100,7 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
             }
         }
 
+    //Claw toggling functionality (intake/outtake done by two buttons that can toggle to a neutral state)
     void clawControl() { 
         while (true) {
             if (!driverInControl()) { pros::delay(20); continue; }
@@ -135,6 +141,19 @@ void moveLift(double targetLevel) { //accepts the number of levels to move up/do
         printf("[walls] side-front %.2f   side-rear %.2f   back %.2f   (nan = not reading)\n",
                chassis.readWallSensor(sideFrontWall), chassis.readWallSensor(sideRearWall),
                chassis.readWallSensor(backWall));
+    }
+
+    //Drives the robot straight using chassis.tank with speed (in percent) until the distance sensor reads below 5 inches or hits the timeout (in milliseconds)
+    void autoClamp(double speed, double timeout) {
+        int start = pros::millis();
+        while (((clampDistance.get_distance()/25.4) < 5) && ((start - pros::millis()) < timeout)) {
+            claw.move_voltage(12000); //close claw
+            chassis.tank(speed, speed); //tank to make sure chassis drives straight
+            pros::delay(10); //delay to save resources
+        } 
+        claw.move_voltage(-12000); //close claw and brake
+        pros::delay(250);
+        claw.brake();
     }
 
 

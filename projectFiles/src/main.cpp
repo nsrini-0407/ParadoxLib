@@ -34,20 +34,14 @@ void initialize() {
 	gui::setLogoImage(&logo);
 	gui::setOdomDebugProvider(get_odom_debug_data);
 	gui::setAutonRoutines({
-		{"testing", [](){ testing(chassis); }},
+		{"Skills", [](){skillsAuton(chassis); }},
     });
 	gui::init();
-	
-	// Set to 1.0 (unscaled) while diagnosing/measuring the IMU so odom heading
-	// matches RAW IMU 1:1. After running the 5-turn test (Button Y in driver),
-	// replace 1.0 with the printed scalar (previous note was 1.01033, not 1.03).
 	imu.setScalar(1.0);
 	if (!chassis.calibrate()) {
 			printf("[robot] IMU FAILED to calibrate - check port 14 / reseat the sensor\n");
 			master.rumble("---");
 		} else if (imu.isDrifting()) {
-			// Calibrated while the robot was moving: the heading will creep all
-			// match. Three long-short pairs = set it down and restart the program.
 			printf("[robot] IMU is DRIFTING (%+.2f deg/s) - hold the robot still and restart the program\n", imu.getDriftRate());
 			master.rumble("-.-.-.");
 		} else {
@@ -76,8 +70,7 @@ void autonomous() {
 
 	chassis.resetMotionStats();
 	gui::runSelectedAuton();
-	// Tally of how each motion ended plus odometry faults. Only reached if the
-	// routine finishes before the autonomous period is cut off.
+	//debug statement
 	chassis.printMotionSummary();
 }
 
@@ -87,10 +80,6 @@ void opcontrol() {
 	liftMotors.set_brake_mode_all(pros::MotorBrake::hold);
 	chassis.setBrakeMode(pros::MotorBrake::coast);   // driver feel; auton re-sets brake
 	uint32_t lastPrint = 0;
-	// Started once for the whole program. opcontrol() is re-entered every time
-	// the robot goes disabled -> driver, and each entry used to start another
-	// pair of these on top of the old ones (PROS only deletes the opcontrol
-	// task itself). They stand down on their own outside driver control.
 	static bool driverTasksStarted = false;
 	if (!driverTasksStarted) {
 		driverTasksStarted = true;
