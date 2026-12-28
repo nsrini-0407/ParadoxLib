@@ -31,6 +31,7 @@ void moveLift(double targetLevel) { //accepts the rotational sensor value as a p
 				
 			}
 			pros::delay(10); //delay to save resources
+            liftMotors.brake();
     }
 
     static bool driverInControl() {
@@ -140,7 +141,7 @@ void moveLift(double targetLevel) { //accepts the rotational sensor value as a p
     void printWallReadings() {
         printf("[walls] side-front %.2f   side-rear %.2f   back %.2f   (nan = not reading)\n",
                chassis.readWallSensor(sideFrontWall), chassis.readWallSensor(sideRearWall),
-               chassis.readWallSensor(backWall));
+               chassis.readWallSensor(frontWall));
     }
 
     //Drives the robot straight using chassis.tank with speed (in percent) until the distance sensor reads below 5 inches or hits the timeout (in milliseconds)

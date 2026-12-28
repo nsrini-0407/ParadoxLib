@@ -65,7 +65,7 @@ void competition_initialize() {}
 	
 
 void autonomous() {
-	gui::forceSelectAuton("testing");
+	gui::forceSelectAuton("Skills");
 	chassis.setBrakeMode(pros::MotorBrake::hold);
 
 	chassis.resetMotionStats();
@@ -109,10 +109,10 @@ void opcontrol() {
 
 
 		//1.01033 - imu scalar s 
-		if (master.get_digital_new_press(DIGITAL_LEFT))  chassis.checkWheelDirections(master);
-		if (master.get_digital_new_press(DIGITAL_RIGHT)) chassis.measureWheelDiameter(master);
-		if (master.get_digital_new_press(DIGITAL_Y))     chassis.measureImuScalar(master);
-		if (master.get_digital_new_press(DIGITAL_X))     chassis.measureTrackingOffsets(master);
+		// if (master.get_digital_new_press(DIGITAL_LEFT))  chassis.checkWheelDirections(master);
+		// if (master.get_digital_new_press(DIGITAL_RIGHT)) chassis.measureWheelDiameter(master);
+		// if (master.get_digital_new_press(DIGITAL_Y))     chassis.measureImuScalar(master);
+		// if (master.get_digital_new_press(DIGITAL_X))     chassis.measureTrackingOffsets(master);
 
 		pros::delay(20);
 	}

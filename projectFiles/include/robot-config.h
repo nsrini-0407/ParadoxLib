@@ -27,10 +27,10 @@ extern pros::Optical leftOptical;
 extern pros::Distance clampDistance;
 extern pros::Distance sideFrontDist;
 extern pros::Distance sideRearDist;
-extern pros::Distance backDist;
+extern pros::Distance frontDist;
 extern WallSensor sideFrontWall;
 extern WallSensor sideRearWall;
-extern WallSensor backWall;
+extern WallSensor frontWall;
 
 extern TrackingWheel leftWheel;
 extern TrackingWheel rightWheel;

@@ -26,14 +26,14 @@ pros::Motor leftBackMotor(2);
 pros::Motor rightFrontMotor(-8);
 pros::Motor rightBackMotor(-9);
 
-pros::Distance sideFrontDist(4);
-pros::Distance sideRearDist(21);
-pros::Distance backDist(6);
+pros::Distance sideFrontDist(21);
+pros::Distance sideRearDist(6);
+pros::Distance frontDist(4);
 
 //                         sensor          right  forward  facing  name
-WallSensor sideFrontWall{ &sideFrontDist,   0.0,    0.0,   -90.0, "side-front" };   // -90 = looks out the left side
-WallSensor sideRearWall { &sideRearDist,    0.0,    0.0,   -90.0, "side-rear"  };   // +90 if yours look right
-WallSensor backWall     { &backDist,        0.0,    0.0,   180.0, "back"       };
+WallSensor sideFrontWall{ &sideFrontDist,   -5.75,    4,   -90.0, "side-front" };   // -90 = looks out the left side
+WallSensor sideRearWall { &sideRearDist,    -5.75,    -3.75,   -90.0, "side-rear"  };   // +90 if yours look right
+WallSensor frontWall     { &frontDist,        -4.25,    4.75,   0, "front"       };
 
 TrackingWheel leftWheel (&leftRotation,  2, -0.002,  1.0, true);
 //TrackingWheel rightWheel(&rightRotation, 2, +1.625,  1.0, true);
@@ -69,8 +69,8 @@ const double DOWN = 0;
 ControllerSettings lateralSettings {
     .kP = 9.5,  .kI = 40,  .kD = 1.225,
     .windupRange       = 2,
-    .smallError        = 1,   .smallErrorTimeout = 250,
-    .largeError        = 3,   .largeErrorTimeout = 400,
+    .smallError        = 1,   .smallErrorTimeout = 50,
+    .largeError        = 3,   .largeErrorTimeout = 175,
     .slew              = 0,   // percent per second. 0 disables the ramp
     .brakeSlew         = 0,
     .dFilter           = 0.6,
@@ -78,8 +78,8 @@ ControllerSettings lateralSettings {
 ControllerSettings angularSettings {
     .kP = 3.75,  .kI = 0,  .kD = 0.265,
     .windupRange       = 0,
-    .smallError        = 1.0, .smallErrorTimeout = 150,
-    .largeError        = 3.0, .largeErrorTimeout = 500,
+    .smallError        = 1.0, .smallErrorTimeout = 75,
+    .largeError        = 3.0, .largeErrorTimeout = 175,
     .slew              = 450,
     .brakeSlew         = 0, 
     .dFilter           = 0,
