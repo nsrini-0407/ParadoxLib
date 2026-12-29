@@ -27,15 +27,16 @@ void skillsAuton(Chassis& chassis) {
 	chassis.turnToAngle(-137, 1200, {.speedCap = 60});
 	chassis.driveToPoint(-14.5, -32.5, 2000);
 	claw.move(127);
-	pros::delay(500);
-	liftMotors.move_voltage(10000);
-	pros::delay(750);
+	pros::delay(250);
+	chassis.driveToPoint(-19.5, -38.5, 2000, {.background = true});
+	liftMotors.move_voltage(12000);
+	pros::delay(600);
 	liftMotors.brake();
-	chassis.driveToPoint(-19.5, -38.5, 2000);
+	chassis.waitForMotion();
 	chassis.turnToAngle(0, 1200, {.speedCap = 60});
 	chassis.driveToPoint(-20, -18.5, 2000);
-	liftMotors.move_voltage(-8000);
-	pros::delay(300);
+	liftMotors.move_voltage(-12000);
+	pros::delay(200);
 	claw.move(-127);
 	pros::delay(200);
 	liftMotors.brake();
@@ -46,90 +47,98 @@ void skillsAuton(Chassis& chassis) {
 	liftMotors.brake();
 	chassis.waitForMotion();
 	chassis.turnToAngle(-45, 1200, {.speedCap = 45});
-	chassis.driveToPoint(-39, -19, 1500, {.speedCap = 90});
+	chassis.driveToPoint(-39.25, -18.5, 1500, {.speedCap = 90});
 	claw.move(127);
-	pros::delay(300);
+	pros::delay(250);
 	chassis.driveToPoint(-41, -15, 1000, {.background = true});
-	liftMotors.move_voltage(10000);
+	liftMotors.move_voltage(12000);
 	pros::delay(850);
 	liftMotors.brake();
 	chassis.waitForMotion();
 	chassis.turnToAngle(90, 1000, {.speedCap = 45});
-	chassis.driveToPoint(-25, -13.5, 1500, {.speedCap = 90});
-	liftMotors.move_voltage(-10000);
-	pros::delay(400);
+	chassis.driveToPoint(-25, -13.5, 1500, {.speedCap = 92.5});
+	pros::delay(350);
+	liftMotors.move_voltage(-12000);
+	pros::delay(275);
 	claw.move(-127);
-	pros::delay(200);
+	pros::delay(175);
 	liftMotors.brake();
-	chassis.driveToPoint(-54.5, -13.5, 2000, {.reverse = true, .background = true});
+	chassis.driveToPoint(-62.5, -13.5, 2000, {.reverse = true, .background = true});
 	liftMotors.move_voltage(-12000);
 	pros::delay(350);
 	liftMotors.brake();
 	chassis.waitForMotion();
+	imu.setHeading(90);
+	chassis.driveToPoint(-54.5, -13.5, 2000);
 	chassis.turnToAngle(0, 1000, {.speedCap = 45});
-	if (std::abs(0 - chassis.getPose().theta) <= 2) {
-		chassis.setPose(-54.5 - (7 - (sideFrontDist.get()/25.4)), -13.5 + (18.5 - (frontDist.get()/25.4)), chassis.getPose().theta);
-	} 
+	//if (std::abs(0 - chassis.getPose().theta) <= 2) {
+	if (std::abs(sideRearDist.get() - sideFrontDist.get() - 12.7) <= 19.05) {
+		chassis.setPose(-54.5 - (7 - (sideFrontDist.get()/25.4)), -25 + (30.2- (frontDist.get()/25.4)), chassis.getPose().theta);
+	}
 	claw.move(127);
 	chassis.driveToPoint(-54.5, 0, 2250);
 	pros::delay(300);
-	chassis.driveToPoint(-54.5, -12.5, 2500, {.reverse = true, .speedCap = 45, .background = true});
+	chassis.driveToPoint(-54.5, -13.5, 2500, {.reverse = true, .speedCap = 50, .background = true});
 	liftMotors.move_voltage(12000);
 	pros::delay(400);
 	liftMotors.brake();
 	chassis.waitForMotion();
-	chassis.turnToAngle(90, 1000, {.speedCap = 40, .background = true});
-	liftMotors.move_voltage(12000);
-	pros::delay(700);
+	chassis.turnToAngle(90, 1000, {.speedCap = 60});
+	chassis.driveToPoint(-25, -13, 3500, {.speedCap = 40, .background = true});
+	liftMotors.move_voltage(9000);
+	pros::delay(850);
 	liftMotors.brake();
 	chassis.waitForMotion();
-	chassis.driveToPoint(-25, -12.5, 3500, {.speedCap = 40});
 	liftMotors.move_voltage(-8000);
 	pros::delay(300);
 	claw.move(-127);
 	pros::delay(200);
 	liftMotors.brake();
-	chassis.driveToPoint(-54.5, -12.5, 2000, {.reverse = true, .background = true});
+	chassis.driveToPoint(-54.5, -13.5, 2000, {.reverse = true, .background = true});
 	pros::delay(250);
 	liftMotors.move_voltage(-12000);
 	pros::delay(600);
 	liftMotors.brake();
 	chassis.waitForMotion();
-	chassis.turnToAngle(0, 1000, {.speedCap = 45});
-	if (std::abs(0 - chassis.getPose().theta) <= 2) {
-		chassis.setPose(-54.5 - (7 - (sideFrontDist.get()/25.4)), -13.5 + (18.5 - (frontDist.get()/25.4)), chassis.getPose().theta);
-	} 
+	chassis.turnToAngle(0, 1000, {.speedCap = 60});
+	//if (std::abs(0 - chassis.getPose().theta) <= 2) {
+	if (std::abs(sideRearDist.get() - sideFrontDist.get() - 12.7) <= 19.05) {
+		chassis.setPose(-54.5 - (7 - (sideFrontDist.get()/25.4)), -25 + (30.2- (frontDist.get()/25.4)), chassis.getPose().theta);
+	}
 	claw.move(127);
 	chassis.driveToPoint(-54.5, 0, 2250);
 	pros::delay(300);
-	chassis.driveToPoint(-54.5, -12.5, 2000, {.reverse = true, .speedCap = 45, .background = true});
+	chassis.driveToPoint(-54.5, -13.5, 2000, {.reverse = true, .speedCap = 50, .background = true});
 	liftMotors.move_voltage(12000);
 	pros::delay(250);
 	liftMotors.brake();
 	chassis.waitForMotion();
-	chassis.turnToAngle(90, 1000, {.speedCap = 45});
-	liftMotors.move_voltage(12000);
-	pros::delay(1000);
+	chassis.turnToAngle(90, 1000, {.speedCap = 60});
+	liftMotors.move_voltage(9000);
+	pros::delay(1250);
 	liftMotors.brake();
-	chassis.driveToPoint(-25, -12.5, 3500, {.speedCap = 45});
+	chassis.driveToPoint(-25, -13, 3500, {.speedCap = 40});
 	liftMotors.move_voltage(-8000);
 	pros::delay(450);
 	claw.move(-127);
 	pros::delay(200);
 	liftMotors.brake();
 	
-	chassis.driveToPoint(-54.5, -12.5, 2000, {.reverse = true, .background = true});
+	chassis.driveToPoint(-62.5, -13.5, 2000, {.reverse = true, .background = true});
 	pros::delay(250);
 	liftMotors.move_voltage(-12000);
 	pros::delay(750);
 	liftMotors.brake();
 	chassis.waitForMotion();
+	imu.setHeading(90);
+	chassis.driveToPoint(-54.5, -13.5, 1750);
 	chassis.turnToAngle(0, 1000, {.speedCap = 45});
-	if (std::abs(0 - chassis.getPose().theta) <= 2) {
-		chassis.setPose(-54.5 - (7 - (sideFrontDist.get()/25.4)), -13.5 + (18.5 - (frontDist.get()/25.4)), chassis.getPose().theta);
-	} 
+	//if (std::abs(0 - chassis.getPose().theta) <= 2) {
+	if (std::abs(sideRearDist.get() - sideFrontDist.get() - 12.7) <= 19.05) {
+		chassis.setPose(-54.5 - (7 - (sideFrontDist.get()/25.4)), -25 + (30.2- (frontDist.get()/25.4)), chassis.getPose().theta);
+	}
 	claw.move(100);
-	chassis.driveToPoint(-54.5, 2, 2250, {.speedCap = 45});
+	chassis.driveToPoint(-54.5, 2, 2250, {.speedCap = 55});
 	pros::delay(550);
 	chassis.driveToPoint(-54.5, -25, 2000, {.reverse = true, .speedCap = 45, .background = true});
 	liftMotors.move_voltage(12000);
@@ -137,7 +146,7 @@ void skillsAuton(Chassis& chassis) {
 	liftMotors.brake();
 	chassis.waitForMotion();
 	chassis.turnToAngle(135, 1000, {.speedCap = 60});
-	chassis.driveToPoint(-47.5, -33.5, 1200, {.speedCap = 90});
+	chassis.driveToPoint(-47.5, -33.5, 1200);
 	liftMotors.move_voltage(-12000);
 	pros::delay(400);
 	claw.move(-127);
@@ -145,24 +154,63 @@ void skillsAuton(Chassis& chassis) {
 	liftMotors.brake();
 
 
-	chassis.driveToPoint(-54.5, -25, 2000, {.reverse = true});
+	chassis.turnToAngle(120, 800, {.speedCap = 60, .speedFloor = 25, .handoffRange = 0.75, });
+	chassis.tank(-60, -60);
+	pros::delay(1000);
+	chassis.brake();
+	imu.setHeading(90);
+	chassis.driveToPoint(-54.5, -22, 2000);
 	chassis.turnToAngle(0, 1000, {.speedCap = 45});
-	if (std::abs(0 - chassis.getPose().theta) <= 2) {
-		chassis.setPose(-54.5 - (7 - (sideFrontDist.get()/25.4)), -25 + (30.2 - (frontDist.get()/25.4)), chassis.getPose().theta);
+	//if (std::abs(0 - chassis.getPose().theta) <= 2) {
+	if (std::abs(sideRearDist.get() - sideFrontDist.get() - 12.7) <= 19.05) {
+		chassis.setPose(-54.5 - (7 - (sideFrontDist.get()/25.4)), -25 + (30.2- (frontDist.get()/25.4)), chassis.getPose().theta);
 	}
 	claw.move(127);
-	chassis.driveToPoint(-54.5, 2, 2250, {.speedCap = 45});
-	pros::delay(550);
+	chassis.driveToPoint(-54.5, 2, 2250);
 	chassis.driveToPoint(-54.5, -25, 2000, {.reverse = true, .speedCap = 45, .background = true});
+	liftMotors.move_voltage(12000);
+	pros::delay(400);
+	liftMotors.brake();
+	pros::delay(125);
 	liftMotors.move_voltage(12000);
 	pros::delay(400);
 	liftMotors.brake();
 	chassis.waitForMotion();
 	chassis.turnToAngle(135, 1000, {.speedCap = 60});
+	// liftMotors.move_voltage(12000);
+	// pros::delay(400);
+	// liftMotors.brake();
+	// chassis.waitForMotion();
+	chassis.driveToPoint(-47.5, -33.5, 1200, {.speedCap = 60});
+	liftMotors.move_voltage(-10000);
+	pros::delay(450);
+	claw.move(-127);
+	pros::delay(200);
+	liftMotors.brake(); 
+
+	chassis.driveToPoint(-54.5, -25, 2000, {.reverse = true, .background = true});
+	pros::delay(175);
+	liftMotors.move_voltage(-12000);
+	pros::delay(350);
+	liftMotors.brake();
+	chassis.waitForMotion();
+	chassis.turnToAngle(0, 1000, {.speedCap = 45});
+	//if (std::abs(0 - chassis.getPose().theta) <= 2) {
+	if (std::abs(sideRearDist.get() - sideFrontDist.get() - 12.7) <= 19.05) {
+		chassis.setPose(-54.5 - (7 - (sideFrontDist.get()/25.4)), -25 + (30.2- (frontDist.get()/25.4)), chassis.getPose().theta);
+	}
+	claw.move(127);
+	chassis.driveToPoint(-54.5, 2, 2250);
+	chassis.driveToPoint(-54.5, -25, 2000, {.reverse = true, .speedCap = 45, .background = true});
 	liftMotors.move_voltage(12000);
 	pros::delay(400);
 	liftMotors.brake();
+	pros::delay(125);
+	liftMotors.move_voltage(12000);
+	pros::delay(675);
+	liftMotors.brake();
 	chassis.waitForMotion();
+	chassis.turnToAngle(135, 1000, {.speedCap = 50});
 	chassis.driveToPoint(-47.5, -33.5, 1200, {.speedCap = 90});
 	liftMotors.move_voltage(-10000);
 	pros::delay(450);
@@ -177,7 +225,8 @@ void skillsAuton(Chassis& chassis) {
 	liftMotors.brake();
 	chassis.waitForMotion();
 	chassis.turnToAngle(0, 1000, {.speedCap = 45});
-	if (std::abs(0 - chassis.getPose().theta) <= 2) {
+	//if (std::abs(0 - chassis.getPose().theta) <= 2) {
+	if (std::abs(sideRearDist.get() - sideFrontDist.get() - 12.7) <= 19.05) {
 		chassis.setPose(-54.5 - (7 - (sideFrontDist.get()/25.4)), -25 + (30.2- (frontDist.get()/25.4)), chassis.getPose().theta);
 	}
 	claw.move(127);
@@ -187,12 +236,12 @@ void skillsAuton(Chassis& chassis) {
 	liftMotors.move_voltage(12000);
 	pros::delay(400);
 	liftMotors.brake();
-	chassis.waitForMotion();
-	chassis.turnToAngle(135, 1000, {.speedCap = 60});
+	pros::delay(125);
 	liftMotors.move_voltage(12000);
-	pros::delay(600);
+	pros::delay(825);
 	liftMotors.brake();
 	chassis.waitForMotion();
+	chassis.turnToAngle(135, 1000, {.speedCap = 50});
 	chassis.driveToPoint(-47.5, -33.5, 1200, {.speedCap = 90});
 	liftMotors.move_voltage(-10000);
 	pros::delay(450);
@@ -207,22 +256,22 @@ void skillsAuton(Chassis& chassis) {
 	liftMotors.brake();
 	chassis.waitForMotion();
 	chassis.turnToAngle(0, 1000, {.speedCap = 45});
-	if (std::abs(0 - chassis.getPose().theta) <= 2) {
+	//if (std::abs(0 - chassis.getPose().theta) <= 2) {
+	if (std::abs(sideRearDist.get() - sideFrontDist.get() - 12.7) <= 19.05) {
 		chassis.setPose(-54.5 - (7 - (sideFrontDist.get()/25.4)), -25 + (30.2- (frontDist.get()/25.4)), chassis.getPose().theta);
 	}
 	claw.move(127);
-	chassis.driveToPoint(-54.5, 2, 2250, {.speedCap = 45});
-	pros::delay(550);
+	chassis.driveToPoint(-54.5, 2, 2250);
 	chassis.driveToPoint(-54.5, -25, 2000, {.reverse = true, .speedCap = 45, .background = true});
 	liftMotors.move_voltage(12000);
 	pros::delay(400);
 	liftMotors.brake();
-	chassis.waitForMotion();
-	chassis.turnToAngle(135, 1000, {.speedCap = 60});
+	pros::delay(125);
 	liftMotors.move_voltage(12000);
-	pros::delay(750);
+	pros::delay(1075);
 	liftMotors.brake();
 	chassis.waitForMotion();
+	chassis.turnToAngle(135, 1000, {.speedCap = 60});
 	chassis.driveToPoint(-47.5, -33.5, 1200, {.speedCap = 90});
 	liftMotors.move_voltage(-10000);
 	pros::delay(450);
@@ -230,34 +279,20 @@ void skillsAuton(Chassis& chassis) {
 	pros::delay(200);
 	liftMotors.brake(); 
 
-	chassis.driveToPoint(-54.5, -25, 2000, {.reverse = true, .background = true});
-	pros::delay(175);
-	liftMotors.move_voltage(-12000);
-	pros::delay(350);
-	liftMotors.brake();
-	chassis.waitForMotion();
-	chassis.turnToAngle(0, 1000, {.speedCap = 45});
-	if (std::abs(0 - chassis.getPose().theta) <= 2) {
-		chassis.setPose(-54.5 - (7 - (sideFrontDist.get()/25.4)), -25 + (30.2- (frontDist.get()/25.4)), chassis.getPose().theta);
+	chassis.turnToAngle(120, 800, {.speedCap = 60, .speedFloor = 25, .handoffRange = 0.75, });
+	chassis.tank(-60, -60);
+	pros::delay(1000);
+	chassis.brake();
+	imu.setHeading(90);
+	chassis.driveToPoint(-54.5, -22, 2000);
+	chassis.turnToAngle(110, 1000, {.speedCap = 60});
+	chassis.driveToPoint(-19, -38, 1500, {.reverse = true});
+	chassis.turnToAngle(-125, 1000, {.speedCap = 60});
+	chassis.driveToPoint(-65, -62, 1200);
+	while (!((std::abs(rightOptical.get_hue() - redHue) <= 20))) {
+		rightRoller.move_voltage(5750);
+		pros::delay(10);
 	}
-	claw.move(127);
-	chassis.driveToPoint(-54.5, 2, 2250, {.speedCap = 45});
-	pros::delay(550);
-	chassis.driveToPoint(-54.5, -25, 2000, {.reverse = true, .speedCap = 45, .background = true});
-	liftMotors.move_voltage(12000);
-	pros::delay(400);
-	liftMotors.brake();
-	chassis.waitForMotion();
-	chassis.turnToAngle(135, 1000, {.speedCap = 60});
-	liftMotors.move_voltage(12000);
-	pros::delay(800);
-	liftMotors.brake();
-	chassis.waitForMotion();
-	chassis.driveToPoint(-47.5, -33.5, 1200, {.speedCap = 90});
-	liftMotors.move_voltage(-10000);
-	pros::delay(450);
-	claw.move(-127);
-	pros::delay(200);
-	liftMotors.brake(); 
-
+	rightRoller.brake();
+	chassis.driveToPoint(-65, -6, 3000, {.reverse = true});
 }
