@@ -35,6 +35,8 @@ void initialize() {
 	gui::setOdomDebugProvider(get_odom_debug_data);
 	gui::setAutonRoutines({
 		{"Skills", [](){skillsAuton(chassis); }},
+		{"awp", [](){awp(chassis); }},
+		{"doubleWallSafe",[](){doubleWallSafe(chassis); }},
     });
 	gui::init();
 	imu.setScalar(1.0);
@@ -65,13 +67,10 @@ void competition_initialize() {}
 	
 
 void autonomous() {
-	gui::forceSelectAuton("Skills");
+	gui::forceSelectAuton("doubleWallSafe");
 	chassis.setBrakeMode(pros::MotorBrake::hold);
-
 	chassis.resetMotionStats();
 	gui::runSelectedAuton();
-	//debug statement
-	chassis.printMotionSummary();
 }
 
 void opcontrol() {
