@@ -61,7 +61,7 @@ void moveLift(double targetLevel) { //accepts the rotational sensor value as a p
                 liftMotors.move_voltage(12000);
                 chassis.setArcadeMaxSpeed(80);
             }else if (master.get_digital(pros::E_CONTROLLER_DIGITAL_L2) && !correction) {
-                if (std::abs(liftRotation.get_position() - 26800) < 1000) {
+                if (std::abs(liftRotation.get_position() - 26600) < 500) {
                     liftMotors.brake();
                 } else {
                     liftMotors.move_voltage(-9000);
