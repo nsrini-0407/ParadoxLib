@@ -70,7 +70,7 @@ void competition_initialize() {}
 	
 
 void autonomous() {
-	gui::forceSelectAuton("Skills");
+	gui::forceSelectAuton("awp");
 	chassis.setBrakeMode(pros::MotorBrake::hold);
 	chassis.resetMotionStats();
 	gui::runSelectedAuton();
