@@ -60,7 +60,6 @@ void initialize() {
 		liftMotors.set_encoder_units_all(pros::E_MOTOR_ENCODER_ROTATIONS);
 		rightOptical.set_led_pwm(100);
 		leftOptical.set_led_pwm(100);
-		color = "Blue";
 		chassis.setBrakeMode(pros::MotorBrake::hold);
 		claw.set_brake_mode(pros::MotorBrake::hold);
 	}
@@ -70,7 +69,7 @@ void competition_initialize() {}
 	
 
 void autonomous() {
-	gui::forceSelectAuton("awp");
+	//gui::forceSelectAuton("awp");
 	chassis.setBrakeMode(pros::MotorBrake::hold);
 	chassis.resetMotionStats();
 	gui::runSelectedAuton();

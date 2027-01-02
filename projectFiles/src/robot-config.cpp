@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <algorithm>
+#include <string>
 
 
 //Motors and sensors
@@ -49,15 +50,18 @@ pros::Distance clampDistance(11);
 IMU imu(14);
 
 
+
+int autonselector = 1;
+int r = 1; //1= close, -1 = far
+std::string color = "Red"; //"Red" = red team, "Blue" = blue team
+
+
 bool flipperToggle = false;
 bool CT1 = false;
 bool CT2 = false;
-int autonselector = 1;
-int r = 1;
 double currRoll = 0;
 double currPitch = 0;
 bool correction = false;
-std::string color; 
 double redHue = 10;
 double blueHue = 210;
 bool runTip = true;

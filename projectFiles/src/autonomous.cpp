@@ -357,16 +357,31 @@ void awp (Chassis& chassis) {
 	liftMotors.brake();
 	chassis.waitForMotion();
 	if (r==1){
-		while (!((std::abs(leftOptical.get_hue() - redHue) <= 20))) {
-			leftRoller.move_voltage(8000);
-			pros::delay(10);
+		if (color == "Red") { 
+			while (!((std::abs(leftOptical.get_hue() - redHue) <= 20))) {
+				leftRoller.move_voltage(8000);
+				pros::delay(10);
+			}
+		} else if (color == "Blue") {
+			while (!((std::abs(leftOptical.get_hue() - blueHue) <= 20))) {
+				leftRoller.move_voltage(8000);
+				pros::delay(10);
+			}
 		}
 	}
 	else {
-		while (!((std::abs(rightOptical.get_hue() - redHue) <= 20))) {
-			rightRoller.move_voltage(8000);
-			pros::delay(10);
+		if (color == "Red") {
+			while (!((std::abs(rightOptical.get_hue() - redHue) <= 20))) {
+				rightRoller.move_voltage(8000);
+				pros::delay(10);
+			}
+		} else if (color == "Blue") {
+			while (!((std::abs(rightOptical.get_hue() - blueHue) <= 20))) {
+				rightRoller.move_voltage(8000);
+				pros::delay(10);
+			}
 		}
+		
 	}
 	rightRoller.brake();
 	leftRoller.brake();
@@ -493,16 +508,31 @@ void doubleWallNeutral(Chassis& chassis) {
 	claw.brake();
 	chassis.driveToPoint(28*r, 4, 600);
 	if (r==1){
-		while (!((std::abs(leftOptical.get_hue() - redHue) <= 20))) {
-			leftRoller.move_voltage(5000);
-			pros::delay(10);
+		if (color == "Red") { 
+			while (!((std::abs(leftOptical.get_hue() - redHue) <= 20))) {
+				leftRoller.move_voltage(8000);
+				pros::delay(10);
+			}
+		} else if (color == "Blue") {
+			while (!((std::abs(leftOptical.get_hue() - blueHue) <= 20))) {
+				leftRoller.move_voltage(8000);
+				pros::delay(10);
+			}
 		}
 	}
 	else {
-		while (!((std::abs(rightOptical.get_hue() - redHue) <= 20))) {
-			rightRoller.move_voltage(5000);
-			pros::delay(10);
+		if (color == "Red") {
+			while (!((std::abs(rightOptical.get_hue() - redHue) <= 20))) {
+				rightRoller.move_voltage(8000);
+				pros::delay(10);
+			}
+		} else if (color == "Blue") {
+			while (!((std::abs(rightOptical.get_hue() - blueHue) <= 20))) {
+				rightRoller.move_voltage(8000);
+				pros::delay(10);
+			}
 		}
+		
 	}
 	leftRoller.brake();
 	rightRoller.brake();
@@ -569,16 +599,31 @@ void doubleWallAlliance(Chassis& chassis) {
 	claw.brake();
 	chassis.driveToPoint(28*r, 4, 600);
 	if (r==1){
-		while (!((std::abs(leftOptical.get_hue() - redHue) <= 20))) {
-			leftRoller.move_voltage(5000);
-			pros::delay(10);
+		if (color == "Red") { 
+			while (!((std::abs(leftOptical.get_hue() - redHue) <= 20))) {
+				leftRoller.move_voltage(8000);
+				pros::delay(10);
+			}
+		} else if (color == "Blue") {
+			while (!((std::abs(leftOptical.get_hue() - blueHue) <= 20))) {
+				leftRoller.move_voltage(8000);
+				pros::delay(10);
+			}
 		}
 	}
 	else {
-		while (!((std::abs(rightOptical.get_hue() - redHue) <= 20))) {
-			rightRoller.move_voltage(5000);
-			pros::delay(10);
+		if (color == "Red") {
+			while (!((std::abs(rightOptical.get_hue() - redHue) <= 20))) {
+				rightRoller.move_voltage(8000);
+				pros::delay(10);
+			}
+		} else if (color == "Blue") {
+			while (!((std::abs(rightOptical.get_hue() - blueHue) <= 20))) {
+				rightRoller.move_voltage(8000);
+				pros::delay(10);
+			}
 		}
+		
 	}
 	rightRoller.brake();
 	leftRoller.brake();
@@ -667,17 +712,32 @@ void allAlliance(Chassis& chassis) {
 	pros::delay(350);
 	liftMotors.brake();
 	chassis.waitForMotion();
-	if (r==1) {
-		while (!((std::abs(leftOptical.get_hue() - redHue) <= 20))) {
-			leftRoller.move_voltage(5000);
-			pros::delay(10);
+	if (r==1){
+		if (color == "Red") { 
+			while (!((std::abs(leftOptical.get_hue() - redHue) <= 20))) {
+				leftRoller.move_voltage(8000);
+				pros::delay(10);
+			}
+		} else if (color == "Blue") {
+			while (!((std::abs(leftOptical.get_hue() - blueHue) <= 20))) {
+				leftRoller.move_voltage(8000);
+				pros::delay(10);
+			}
 		}
 	}
 	else {
-		while (!((std::abs(rightOptical.get_hue() - redHue) <= 20))) {
-			rightRoller.move_voltage(5000);
-			pros::delay(10);
+		if (color == "Red") {
+			while (!((std::abs(rightOptical.get_hue() - redHue) <= 20))) {
+				rightRoller.move_voltage(8000);
+				pros::delay(10);
+			}
+		} else if (color == "Blue") {
+			while (!((std::abs(rightOptical.get_hue() - blueHue) <= 20))) {
+				rightRoller.move_voltage(8000);
+				pros::delay(10);
+			}
 		}
+		
 	}
 	leftRoller.brake();
 	rightRoller.brake();
